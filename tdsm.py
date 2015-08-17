@@ -16,7 +16,10 @@ def _extract_hilights(hilite):
     try:
         lyst = [int(s) for s in hilite]
     except:
-        pass
+        _ = ('\Invalid list submitted; "{}" is not a number.\n'
+             'Only accepting a comma-separated list of integers.\n'
+             'Turning highlights off.')
+        click.echo(_.format(s))
     return lyst
 
 @click.command()
