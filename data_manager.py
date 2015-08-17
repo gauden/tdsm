@@ -66,8 +66,11 @@ class PathManager(object):
 
 class DataManager(object):
 
-    def __init__(self, path):
-        self.pm = PathManager(path)
+    def __init__(self, path_or_pm):
+        if type(path_or_pm) == PathManager:
+            self.pm = path_or_pm
+        else:
+            self.pm = PathManager(path_or_pm)
         self.sheets, self.panel = self.get_panel(self.pm.source)
         self.tet_vertices = self.get_tetrahedron_vertices()
         self.volumes_df = self.create_volumes_dataframe()
