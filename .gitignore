@@ -1,7 +1,6 @@
 .idea
 .ipynb*
 img/
-tmp/
 data/
 
 # Byte-compiled / optimized / DLL files
