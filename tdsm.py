@@ -25,17 +25,23 @@ def _extract_hilights(hilite):
 @click.command()
 @click.option('--plot', default='', type=str,
               help='Name of worksheet to be plotted.')
+@click.option('--neighbour', default='', type=str,
+              help=('If not set, defaults to tetrahedron plot. Otherwise '
+                    'displays triangle plot. In that case, NEIGHBOUR can '
+                    'take values `edge` or `vertex` and this determines '
+                    'how neighbouring triangles are selected.'))
 @click.option('--hilite', default='',
               help=('Indices of tetrahedra to be highlighted in plot. '
                     'Enter comma-separated string e.g. "7, 20, 32"'))
 @click.argument('path')
-def analyze(plot, hilite, path):
-    """Read in coordinates from spreadsheet at PATH and conduct numerical and visual analysis."""
+def analyze(plot, neighbour, hilite, path):
+    """Read in coordinates from spreadsheet at PATH and 
+    conduct numerical and visual analysis."""
     dm = DataManager(path)
     dm.save()
     if plot in dm.sheets:
         highlights = _extract_hilights(hilite) if hilite else ''
-        viz = Plot(dm=dm, sheet=plot, highlights=highlights)
+        viz = Plot(dm=dm, sheet=plot, neighbour=neighbour, highlights=highlights)
         viz.show()
     click.echo('Analyses saved to: {}\n'.format(dm.pm.output_dir))
 

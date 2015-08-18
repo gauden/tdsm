@@ -13,26 +13,29 @@ from data_manager import PathManager, DataManager
 
 class Plot(object):
 
-    def __init__(self, dm, sheet, highlights=[]):
+    def __init__(self, dm, sheet, neighbour='', highlights=[]):
         assert type(dm) == DataManager
         self.dm = dm
         self.sheet = sheet
         self.highlights = (highlights or 
                            list(range(len(self.dm.simplices))))
-        self.fig, self.ax = self.create_fig()
+        if neighbour == '':
+            self.fig, self.ax = self.create_fig()
+        else:
+            self.fig, self.ax = self.create_triangle_plot(idx=highlights[0],
+                                                          by=neighbour)
 
     def create_fig(self):
         fig = plt.figure()
         ax = fig.add_subplot(111, projection='3d')
-        ary = self.dm.array(self.sheet)
 
         ax.set_xlabel('x')
         ax.set_ylabel('y')
         ax.set_zlabel('z')
 
-        ax.scatter(xs=ary[:, 0],
-                   ys=ary[:, 1],
-                   zs=ary[:, 2])
+        ax.scatter(xs=self.dm.vertices[:, 0],
+                   ys=self.dm.vertices[:, 1],
+                   zs=self.dm.vertices[:, 2])
 
         tets = self.dm.array(self.sheet)[self.dm.simplices]
 
@@ -48,6 +51,35 @@ class Plot(object):
                 x, y, z = coords
                 label = '{}'.format(idx)
                 ax.text(x, y, z, label)
+        return fig, ax
+
+    def create_triangle_plot(self, idx=0, by='edge'):
+        fig = plt.figure()
+        ax = fig.add_subplot(111, projection='3d')
+
+        ax.set_xlabel('x')
+        ax.set_ylabel('y')
+        ax.set_zlabel('z')
+
+        ax.scatter(xs=self.dm.vertices[:, 0],
+                   ys=self.dm.vertices[:, 1],
+                   zs=self.dm.vertices[:, 2])
+        
+        nghbrs = self.dm.find_neighbours(self.dm.all_triangles[idx],
+                                         by=by)
+        nghbr_coords = self.dm.vertices[nghbrs]
+
+        for neighbour in nghbr_coords:
+            ax.plot_trisurf(neighbour[:, 0],
+                            neighbour[:, 1],
+                            neighbour[:, 2],
+                            alpha=0.1)
+
+        highlighted_tri = self.dm.vertices[self.dm.all_triangles[idx]]
+        ax.plot_trisurf(highlighted_tri[:, 0],
+                        highlighted_tri[:, 1],
+                        highlighted_tri[:, 2],
+                        alpha=1)
         return fig, ax
 
     def show(self):

@@ -37,18 +37,11 @@ def create_triangle_plot(dm, idx=0, by='edge'):
                         alpha=0.1)
 
     highlighted_tri = dm.vertices[dm.all_triangles[idx]]
-    # print(highlighted_tri[:, 0],highlighted_tri[:, 1], highlighted_tri[:, 2])
     ax.plot_trisurf(highlighted_tri[:, 0],
                     highlighted_tri[:, 1],
                     highlighted_tri[:, 2],
                     alpha=1)
 
-    # tet_centroids = self.dm.tetrahedron_centroids(self.sheet)
-    # for idx, coords in enumerate(tet_centroids):
-    #     if idx in self.highlights:
-    #         x, y, z = coords
-    #         label = '{}'.format(idx)
-    #         ax.text(x, y, z, label)
     return fig, ax
 
 
