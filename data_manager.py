@@ -125,7 +125,38 @@ class DataManager(object):
 
         # Save the list of volumes for each tetrahedron
         self.volumes_df.to_excel(writer, 'Volumes')
+
+        # Save the in x, y, z max dimension for each triangle
+        df = self._get_xyz_lengths()
+        df.to_excel(writer, 'Lengths')
+
         writer.save()
+
+    def _get_xyz_lengths(self):
+        tri_verts = [str(tuple(tri)) for tri in self.all_triangles]
+        cols = ['x_max_{}', 'y_max_{}', 'z_max_{}',
+                'x_min_{}', 'y_min_{}', 'z_min_{}',
+                'x_diff_{}', 'y_diff_{}', 'z_diff_{}',
+               ]
+        holder_df = pd.DataFrame()
+        holder_df['triangles'] = tri_verts
+        holder_df.set_index(['triangles',], inplace=True)
+        
+        for sheet in self.sheets:
+            sheet_cols = [col.format(sheet) for col in cols]
+
+            sheet_coords = self.array(sheet)[self.all_triangles]
+            sheet_minima = sheet_coords.min(axis=1)
+            sheet_maxima = sheet_coords.max(axis=1)
+            sheet_diffs = sheet_maxima - sheet_minima
+
+            holder = np.hstack((sheet_maxima, sheet_minima, sheet_diffs))
+            sheet_df = pd.DataFrame(holder, columns=sheet_cols)
+            sheet_df['triangles'] = tri_verts
+            sheet_df.set_index(['triangles',], inplace=True)
+
+            holder_df = pd.concat((holder_df, sheet_df), axis=1)
+        return holder_df
 
     def array(self, sheet):
         """Access coordinates from each worksheet as a numpy array."""
@@ -321,15 +352,5 @@ class DataManager(object):
 
 if __name__ == '__main__':
     dm = DataManager('MockPoints_09.xlsx')
-    lyst = []
-    for idx, triangle in enumerate(dm.all_triangles):
-        row = {'index': idx,
-               'triangle': triangle, 
-               'by_vertex': len(dm.find_neighbours(triangle, by='vertex')),
-               'by_edge': len(dm.find_neighbours(triangle, by='edge'))
-               }
-        lyst.append(row)
-    df = pd.DataFrame(lyst, columns=['index', 'triangle', 
-                                     'by_vertex', 'by_edge'])
-    print(df)
+    dm.save()
 
