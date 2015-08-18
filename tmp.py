@@ -14,11 +14,12 @@ import numpy as np
 
 from data_manager import DataManager
 
-def create_triangle_plot(dm, idx=0):
+def create_triangle_plot(dm, idx=0, by='edge'):
     fig = plt.figure()
     ax = fig.add_subplot(111, projection='3d')
     
-    nghbrs = dm.find_neighbours(dm.all_triangles[idx])
+    nghbrs = dm.find_neighbours(dm.all_triangles[idx],
+                                by=by)
     nghbr_coords = dm.vertices[nghbrs]
 
     ax.set_xlabel('x')
@@ -56,15 +57,13 @@ if __name__ == '__main__':
     sheet = 'Before'
     dm = DataManager(path)
     ary = dm.array(sheet)
-    idx = 100
-
-    triangles = dm.all_triangles
+    idx = 200
 
     # get the first triangle
-    test_tri = dm.all_triangles[idx]
+    # test_tri = dm.all_triangles[idx]
 
     # find all neighbours by vertex
-    nghbrs = dm.find_neighbours(test_tri)
+    # nghbrs = dm.find_neighbours(test_tri, by='edge')
     
     create_triangle_plot(dm, idx)
     pylab.show()

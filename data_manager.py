@@ -135,25 +135,39 @@ class DataManager(object):
         """For a given triangle, find all its neighbours,
         the search being conducted by `vertex` or by `edge`, 
         which are the two possible values of the `by` parameter.
-
-        TODO: Implement find by edge
         """
         assert type(triangle) == np.ndarray
 
-        def unique_rows(a):
-            # Reference: http://stackoverflow.com/a/8564438/1290420
-            order = np.lexsort(a.T)
-            a = a[order]
-            diff = np.diff(a, axis=0)
-            ui = np.ones(len(a), 'bool')
-            ui[1:] = (diff != 0).any(axis=1) 
-            return a[ui]
+        if by == 'vertex':
+            holder = [self.triangles_by_vertex[v] for v in triangle]
+        elif by == 'edge':
+            holder = self._find_edge_sharers(triangle)
+        else:
+            msg = 'Neighbour search can only be done by "vertex" or by "edge".'
+            raise ValueError(msg)
 
-        neighbours = [self.triangles_by_vertex[v]
-                      for v in triangle]
-        neighbours = np.concatenate(neighbours)
-        neighbours = unique_rows(neighbours)
+        full_list = np.concatenate(holder)
+        neighbours = self._unique_rows(full_list)
         return neighbours
+
+    def _find_edge_sharers(self, tri):
+        """
+        Return non-unique array of all triangles sharing an edge with tri.
+        """
+        assert type(tri) == np.ndarray
+
+        def search_by_vertex(tri_array, vertex):
+            have_vertex = np.equal(tri_array, vertex).any(axis=1)
+            return tri_array[have_vertex]
+
+        holder = []
+        for edge in combinations(tri, 2):
+            u, v = edge
+            have_u = search_by_vertex(self.triangles_by_vertex[v], u)
+            have_v = search_by_vertex(self.triangles_by_vertex[u], v)
+            holder.append(np.concatenate([have_u, have_v]))
+        
+        return holder
 
     def _get_neighbours_by_vertex(self):
         """Construct list of triangles that share a vertex.
@@ -166,6 +180,18 @@ class DataManager(object):
             have_vertex = np.equal(self.all_triangles, vertex).any(axis=1)
             result.append(self.all_triangles[have_vertex])
         return np.array(result)
+
+    def _unique_rows(self, a):
+        """Given a numpy array, a, eliminate duplicate rows.
+        
+        Reference: http://stackoverflow.com/a/8564438/1290420
+        """
+        order = np.lexsort(a.T)
+        a = a[order]
+        diff = np.diff(a, axis=0)
+        ui = np.ones(len(a), 'bool')
+        ui[1:] = (diff != 0).any(axis=1) 
+        return a[ui]
 
     def _find_all_triangles(self):
         trgls = self._gen_triangles()
@@ -230,10 +256,10 @@ class DataManager(object):
                             dtype=np.float64)
         return centroids
 
-    # Get tetrahedron volume (from SO answer:
-    # http://stackoverflow.com/a/24734583/1290420)
     def tetrahedron_volume(self, a, b, c, d):
-        """Given coordinates of vertices, return volume of a tetrahedron."""
+        """Given coordinates of vertices, return volume of a tetrahedron.
+        Reference: http://stackoverflow.com/a/24734583/1290420
+        """
         return np.abs(np.einsum('ij,ij->i', a-d, np.cross(b-d, c-d))) / 6
 
     def get_panel(self, path):
@@ -295,9 +321,15 @@ class DataManager(object):
 
 if __name__ == '__main__':
     dm = DataManager('MockPoints_09.xlsx')
-    first = dm.all_triangles[0]
-    # find all neighbours by vertex
-    for idx, lyst in enumerate(dm.triangles_by_vertex):
-        print(idx, len(lyst))
-        print(lyst)
-        print('-' * 30)
+    lyst = []
+    for idx, triangle in enumerate(dm.all_triangles):
+        row = {'index': idx,
+               'triangle': triangle, 
+               'by_vertex': len(dm.find_neighbours(triangle, by='vertex')),
+               'by_edge': len(dm.find_neighbours(triangle, by='edge'))
+               }
+        lyst.append(row)
+    df = pd.DataFrame(lyst, columns=['index', 'triangle', 
+                                     'by_vertex', 'by_edge'])
+    print(df)
+
