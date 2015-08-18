@@ -4,6 +4,8 @@ from __future__ import (absolute_import, print_function,
                         division, unicode_literals)
 
 import os
+from itertools import combinations
+
 import numpy as np
 import pandas as pd
 from scipy.spatial import Delaunay, ConvexHull
@@ -65,15 +67,52 @@ class PathManager(object):
 
 
 class DataManager(object):
+    """
+    Read in the coordinates of tissue centroids and manage the numerical analysis.
+
+    Given a path to a standard spreadsheet:
+
+    1. Read in the coordinates into a Pandas Panel.
+    2. Calculate the Delaunay trinagulation of the first worksheet.
+    3. Provide simple means of accessing simplices, and 
+       arrays of coordinates and vertices.
+    """
 
     def __init__(self, path_or_pm):
-        if type(path_or_pm) == PathManager:
-            self.pm = path_or_pm
-        else:
-            self.pm = PathManager(path_or_pm)
+        self.pm = self._make_pm(path_or_pm)
+        """Manage physical location of data, including output of results."""
+
         self.sheets, self.panel = self.get_panel(self.pm.source)
-        self.tet_vertices = self.get_tetrahedron_vertices()
+        """List of worksheets in the original spreadsheet, and 
+        Pandas panel of DataFrames, one per worksheet."""
+
+        self.vertices = self.panel[self.sheets[0]].values
+        """Numpy array of vertex coordinates from first frame of the 
+        dataset. This is the base index of vertices used in all 
+        calculations."""
+
+        self.triangulation = self.get_tetrahedron_vertices()
+        """Delaunay triangulation of the vertices in the first 
+        worksheet. All analyses are calculated as the transformation of 
+        these tetrahedra."""
+
+        self.simplices = self.triangulation.simplices
+        """Provide convenient access to arrays of vertices of the tetrahedra. 
+        Each row contains four vertices. Each cell of the row
+        is the index of that vertex, pointing to the row in 
+        the original worksheet that contains its x,y,z coordinates."""
+
+        self.all_triangles = self._find_all_triangles()
+        """Store all the triangles in the base triangulation 
+        in a numpy array."""
+
+        self.triangles_by_vertex = self._get_neighbours_by_vertex()
+        """Create a dict keyed on vertex index, with list of all 
+        triangles that share that vertex."""
+
         self.volumes_df = self.create_volumes_dataframe()
+        """Pandas DataFrame holding the volume of each tetrahedron (rows)
+        in each worksheet of the input spreadsheet (columns)"""
 
     def save(self):
         fn = '{}_results.xlsx'.format(self.pm.filename)
@@ -92,6 +131,63 @@ class DataManager(object):
         """Access coordinates from each worksheet as a numpy array."""
         return self.panel[sheet].values
 
+    def find_neighbours(self, triangle, by='vertex'):
+        """For a given triangle, find all its neighbours,
+        the search being conducted by `vertex` or by `edge`, 
+        which are the two possible values of the `by` parameter.
+
+        TODO: Implement find by edge
+        """
+        assert type(triangle) == np.ndarray
+
+        def unique_rows(a):
+            # Reference: http://stackoverflow.com/a/8564438/1290420
+            order = np.lexsort(a.T)
+            a = a[order]
+            diff = np.diff(a, axis=0)
+            ui = np.ones(len(a), 'bool')
+            ui[1:] = (diff != 0).any(axis=1) 
+            return a[ui]
+
+        neighbours = [self.triangles_by_vertex[v]
+                      for v in triangle]
+        neighbours = np.concatenate(neighbours)
+        neighbours = unique_rows(neighbours)
+        return neighbours
+
+    def _get_neighbours_by_vertex(self):
+        """Construct list of triangles that share a vertex.
+
+        This method used only during initialisation.
+        """
+        result = []
+        n = len(self.vertices)
+        for vertex in range(n):
+            have_vertex = np.equal(self.all_triangles, vertex).any(axis=1)
+            result.append(self.all_triangles[have_vertex])
+        return np.array(result)
+
+    def _find_all_triangles(self):
+        trgls = self._gen_triangles()
+        return np.array(list(trgls))
+
+    def _gen_triangles(self):
+        """
+        Generate all triangles in each tetrahedron in the Delaunay
+        triangulation of the first worksheet.
+        """
+        def combs(tetra):
+            """
+            Return the index of all vertices of each triangle in 
+            a tetrahedron.
+            """
+            assert type(tetra) == np.ndarray
+            return [np.array(comb) for comb in combinations(tetra, 3)]
+
+        for tetrahedron in self.simplices:
+            for triangle in combs(tetrahedron):
+                yield triangle
+
     def get_tetrahedron_vertices(self):
         """Get the vertices for Delaunay triangulation on the first frame.
 
@@ -104,8 +200,8 @@ class DataManager(object):
         # get values in first sheet as numpy array
         array = self.array(self.sheets[0])
         tri = Delaunay(array)
-        tet_vertices = [tuple(tet) for tet in tri.simplices]
-        return tet_vertices
+        #tet_vertices = [tuple(tet) for tet in tri.simplices]
+        return tri
 
     def create_volumes_dataframe(self):
         """Compile the volume changes of each tetrahedron.
@@ -117,9 +213,9 @@ class DataManager(object):
         2. A column each of the volume of each tetrahedron for each of the 
                           worksheets in the dataset.
         """
-        results = {'tetrahedron': [str(tet) for tet in self.tet_vertices]}
+        results = {'tetrahedron': [str(tet) for tet in self.simplices]}
         for sheet in self.sheets:
-            coords = self.array(sheet)[self.tet_vertices]
+            coords = self.array(sheet)[self.simplices]
             vols = self.tetrahedron_volume(coords[:, 0], coords[:, 1],
                                            coords[:, 2], coords[:, 3])
             results[sheet] = vols
@@ -128,7 +224,7 @@ class DataManager(object):
         return df
 
     def tetrahedron_centroids(self, sheet):
-        coords = self.array(sheet)[self.tet_vertices]
+        coords = self.array(sheet)[self.simplices]
         centroids = np.mean(coords[:,:, :],
                             axis=1,
                             dtype=np.float64)
@@ -187,10 +283,21 @@ class DataManager(object):
                 _ = 'Columns not converting to floating point in frame "{}".'
                 raise TypeError(_.format(frame))
 
+    def _make_pm(self, path_or_pm):
+        """Initialise the PathManager for this instance."""
+
+        if type(path_or_pm) == PathManager:
+            pm = path_or_pm
+        else:
+            pm = PathManager(path_or_pm)
+        return pm
+
 
 if __name__ == '__main__':
     dm = DataManager('MockPoints_09.xlsx')
-    dm.save()
-    coords = dm.array('Before')[dm.tet_vertices]
-    centroids = dm.tetrahedron_centroids('Before')
-    print(zip(dm.tet_vertices, centroids))
+    first = dm.all_triangles[0]
+    # find all neighbours by vertex
+    for idx, lyst in enumerate(dm.triangles_by_vertex):
+        print(idx, len(lyst))
+        print(lyst)
+        print('-' * 30)

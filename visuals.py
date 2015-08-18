@@ -18,7 +18,7 @@ class Plot(object):
         self.dm = dm
         self.sheet = sheet
         self.highlights = (highlights or 
-                           list(range(len(self.dm.tet_vertices))))
+                           list(range(len(self.dm.simplices))))
         self.fig, self.ax = self.create_fig()
 
     def create_fig(self):
@@ -34,7 +34,7 @@ class Plot(object):
                    ys=ary[:, 1],
                    zs=ary[:, 2])
 
-        tets = self.dm.array(self.sheet)[self.dm.tet_vertices]
+        tets = self.dm.array(self.sheet)[self.dm.simplices]
 
         for tet in tets[self.highlights]:
             ax.plot_trisurf(tet[:, 0],
