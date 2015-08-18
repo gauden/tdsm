@@ -134,14 +134,15 @@ class DataManager(object):
 
     def _get_xyz_lengths(self):
         tri_verts = [str(tuple(tri)) for tri in self.all_triangles]
-        cols = ['x_max_{}', 'y_max_{}', 'z_max_{}',
+        cols = ['x_centroid_{}', 'y_centroid_{}', 'z_centroid_{}',
+                'x_max_{}', 'y_max_{}', 'z_max_{}',
                 'x_min_{}', 'y_min_{}', 'z_min_{}',
                 'x_diff_{}', 'y_diff_{}', 'z_diff_{}',
                ]
         holder_df = pd.DataFrame()
         holder_df['triangles'] = tri_verts
         holder_df.set_index(['triangles',], inplace=True)
-        
+
         for sheet in self.sheets:
             sheet_cols = [col.format(sheet) for col in cols]
 
@@ -150,7 +151,11 @@ class DataManager(object):
             sheet_maxima = sheet_coords.max(axis=1)
             sheet_diffs = sheet_maxima - sheet_minima
 
-            holder = np.hstack((sheet_maxima, sheet_minima, sheet_diffs))
+            vertex_coords = self.array(sheet)[self.all_triangles]
+            centroid_coords = np.mean(vertex_coords, axis=1)
+
+            holder = np.hstack((centroid_coords, sheet_maxima, 
+                                sheet_minima, sheet_diffs))
             sheet_df = pd.DataFrame(holder, columns=sheet_cols)
             sheet_df['triangles'] = tri_verts
             sheet_df.set_index(['triangles',], inplace=True)
@@ -353,4 +358,3 @@ class DataManager(object):
 if __name__ == '__main__':
     dm = DataManager('MockPoints_09.xlsx')
     dm.save()
-
