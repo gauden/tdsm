@@ -127,10 +127,83 @@ class DataManager(object):
         self.volumes_df.to_excel(writer, 'Volumes')
 
         # Save the in x, y, z max dimension for each triangle
-        df = self._get_xyz_lengths()
-        df.to_excel(writer, 'Lengths')
+        lengths_df = self._get_xyz_lengths()
+        lengths_df.index.names = ['idx']
+        lengths_df.to_excel(writer, 'Lengths')
+
+        # Save the in x, y, z strains for each triangle
+        strains_df = self._get_xyz_strains(lengths_df)
+        strains_df.index.names = ['idx']
+        norm_strains_df = self._get_norm_strains(lengths_df,
+                                                 strains_df)
+        all_strains_df = pd.merge(strains_df, norm_strains_df,
+                                  left_index=True, right_index=True)
+        all_strains_df.to_excel(writer, 'Strains')
 
         writer.save()
+
+    def _get_xyz_strains(self, df):
+        """
+
+        TODO: Make this robust to having more than two worksheets and 
+              independent of the assumption that they are called 
+              'Before' and 'After'
+        """
+        holder = pd.DataFrame()
+        tri_verts = [str(tuple(tri)) for tri in self.all_triangles]
+        holder['triangles'] = tri_verts
+
+        col_names = [col for col in df.columns if 'diff' in col]
+        df = df[col_names]
+        for dim in 'xyz':
+            cols = df[[col for col in df.columns if col.startswith(dim)]]
+            col_before = '{}_diff_Before'.format(dim)
+            col_after = '{}_diff_After'.format(dim)
+            delta = abs(cols[col_after] - cols[col_before]) / cols[col_before]
+
+            label = '{}_strain'.format(dim)
+            holder[label] = delta
+        return holder
+
+    def _get_norm_strains(self, lengths_df, strains_df):
+        """Create a DataFrame of normalised strains comparing worksheets
+        'Before' and 'After'.
+
+        TODO:
+        1. Refactor lengths_df, strains_df, full_strains_df as properties
+           as they are being calculated repeatedly
+        2. Check if there is a vectorised form of this calcuation possible
+           as there seem to be too many loops!
+        """
+        full_strains_df = pd.merge(lengths_df, strains_df,
+                                   left_on='triangles',
+                                   right_on='triangles')
+        holder = []
+        for idx in range(len(self.all_triangles)):
+            nghbrs = self.find_neighbours(self.all_triangles[idx],
+                                          by='edge')
+
+            group_list = [str(tuple(n)) for n in nghbrs]
+            group_selector = full_strains_df.triangles.isin(group_list)
+            group_df = full_strains_df.ix[group_selector]
+
+            norm_strain = {'idx': idx}
+            for dim in 'xyz':
+                diff_label = '{}_diff_Before'.format(dim)
+                strain_label = '{}_strain'.format(dim)
+
+                sum_of_diffs = group_df[diff_label].sum()
+                norm_strain[dim] = sum(group_df[diff_label] / 
+                                       sum_of_diffs * 
+                                       group_df[strain_label])
+            holder.append(norm_strain)
+        norm_strains_df = pd.DataFrame(holder)
+        norm_strains_df.rename(columns={'x': 'norm_x_strain',
+                                        'y': 'norm_y_strain',
+                                        'z': 'norm_z_strain'},
+                               inplace=True)
+        norm_strains_df.set_index('idx', inplace=True)
+        return norm_strains_df
 
     def _get_xyz_lengths(self):
         tri_verts = [str(tuple(tri)) for tri in self.all_triangles]
@@ -141,7 +214,7 @@ class DataManager(object):
                ]
         holder_df = pd.DataFrame()
         holder_df['triangles'] = tri_verts
-        holder_df.set_index(['triangles',], inplace=True)
+        # holder_df.set_index(['triangles',], inplace=True)
 
         for sheet in self.sheets:
             sheet_cols = [col.format(sheet) for col in cols]
@@ -158,16 +231,19 @@ class DataManager(object):
                                 sheet_minima, sheet_diffs))
             sheet_df = pd.DataFrame(holder, columns=sheet_cols)
             sheet_df['triangles'] = tri_verts
-            sheet_df.set_index(['triangles',], inplace=True)
+            # sheet_df.set_index(['triangles',], inplace=True)
 
-            holder_df = pd.concat((holder_df, sheet_df), axis=1)
+            holder_df = pd.merge(holder_df, sheet_df,
+                                 left_on='triangles',
+                                 right_on='triangles')
+            # holder_df = pd.concat((holder_df, sheet_df), axis=1)
         return holder_df
 
     def array(self, sheet):
         """Access coordinates from each worksheet as a numpy array."""
         return self.panel[sheet].values
 
-    def find_neighbours(self, triangle, by='vertex'):
+    def find_neighbours(self, triangle, by='edge'):
         """For a given triangle, find all its neighbours,
         the search being conducted by `vertex` or by `edge`, 
         which are the two possible values of the `by` parameter.
@@ -231,7 +307,9 @@ class DataManager(object):
 
     def _find_all_triangles(self):
         trgls = self._gen_triangles()
-        return np.array(list(trgls))
+        # print(list(trgls)); exit()
+        array = np.array(list(trgls))
+        return self._unique_rows(array)
 
     def _gen_triangles(self):
         """
@@ -274,6 +352,10 @@ class DataManager(object):
                           the first frame.
         2. A column each of the volume of each tetrahedron for each of the 
                           worksheets in the dataset.
+
+        TODO: Make this robust to having more than two worksheets and 
+              independent of the assumption that they are called 
+              'Before' and 'After'
         """
         results = {'tetrahedron': [str(tet) for tet in self.simplices]}
         for sheet in self.sheets:
@@ -283,6 +365,9 @@ class DataManager(object):
             results[sheet] = vols
         df = pd.DataFrame(results,
                           columns=['tetrahedron',] + self.sheets)
+        vol_strain = abs(df.After - df.Before) / df.Before
+        df['volume_strain'] = vol_strain
+        df.index.names = ['idx_tetra']
         return df
 
     def tetrahedron_centroids(self, sheet):
@@ -356,5 +441,7 @@ class DataManager(object):
 
 
 if __name__ == '__main__':
+    from pprint import pprint
     dm = DataManager('MockPoints_09.xlsx')
     dm.save()
+
