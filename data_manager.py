@@ -4,7 +4,9 @@ from __future__ import (absolute_import, print_function,
                         division, unicode_literals)
 
 import os
+from os.path import expanduser, join
 from itertools import combinations
+import json
 
 import numpy as np
 import pandas as pd
@@ -12,14 +14,66 @@ from scipy.spatial import Delaunay, ConvexHull
 
 
 class PathManager(object):
+    """
+    Manage the default and configurable paths used by the application.
 
-    def __init__(self, path):
-        path = self._sanitize(path)
+    There are three types of path:
 
-        self.source = path
-        self.dir = os.path.dirname(self.source)
-        self.filename = os.path.basename(self.source)[:-5]
-        self.output_dir = self._get_or_create_output_dir()
+    1. The CONFIG path: this points by default to a `.tdsm` directory found
+       or created in the user home directory. Within it, a `config.json` file
+       holds all the configuration options of the program. This file is 
+       loaded every time the program is run and stored again whenever a
+       configuration option is changed.
+    2. The HOME path: this points to the user-definable path where all data
+       is stored and retrieved. Changes to the HOME directory are stored in
+       the config settings so that they persist in between uses. The HOME 
+       directory is where input spreadsheets are sought and where OUTPUT 
+       directories are created. The default HOME is set to the current
+       directory but is over-ridden by the PATH value if any is given.
+    3. The OUTPUT directory: for any input spreadsheet, e.g. 
+       `datapoints.xlsx`, an OUTPUT directory is created. This directory
+       will be called `datapoints_output` and will be stored alongside the
+       spreadsheet in the HOME directory. Thus, for our spreadsheet, the 
+       data will be sought from `./datapoints.xlsx` and results
+       will be stored in `./datapoints_output/` unless HOME has
+       been changed, as above.
+
+    One more key setting is retained:
+
+    a. SOURCE: the absolute path to the source data file. This needs  
+       to be an Excel spreadsheet with the .xlsx extension.
+    """
+
+    def __init__(self, source_path, home='.'):
+        config_dir = join(expanduser('~'), '.tdsm')
+
+        self.settings = {'config': config_dir}
+        self._get_or_create_dir(self.settings['config'])
+
+        self.settings.update(self._load_config())
+
+        # Initialize HOME with default, or with input parameter
+        self.settings['home'] = self._set_home(home)
+
+        # Check input source_path and reset home if necessary
+        self.settings['source'] = self._sanitize(source_path)
+
+        dirname = os.path.dirname(self.settings['source'])
+        # Over-ride HOME path if new path entered by user
+        if not dirname == self.settings['home']:
+            self.settings['home'] = self._set_home(dirname)
+
+        filename = os.path.basename(self.settings['source'])[:-5]
+        output_dir = os.path.join(self.settings['home'], 
+                                  filename + '_output')
+        self.settings['output'] = self._get_or_create_dir(output_dir)
+
+        # Create the absolute path to the results spreadsheet
+        tmp_target = os.path.basename(self.settings['source'])
+        target = '{}_results.xlsx'.format(os.path.splitext(tmp_target)[0])
+        self.settings['target'] = join(self.make_path('data'), target)
+
+        self._save_config()
 
     def make_path(self, *fn_args):
         """Create normalized absolute path.
@@ -29,12 +83,12 @@ class PathManager(object):
         directory already exist or are created on the fly.
         """
 
-        path = os.path.join(self.output_dir, *fn_args)
+        path = os.path.join(self.settings['output'], *fn_args)
         path = os.path.abspath(path)
         # ensure all intervening directories exist
         try:
-            if not os.path.isdir(os.path.dirname(path)):
-                os.makedirs(os.path.dirname(path))
+            if not os.path.isdir(path):
+                os.makedirs(path)
         except IOError, e:
             error = 'Could not find or create path: {}'
             raise IOError(error.format(path))
@@ -42,28 +96,83 @@ class PathManager(object):
 
     def _sanitize(self, path):
         """Check validity of path and return absolute path in the system."""
-
-        assert path.endswith('.xlsx')  # is MS Excel file (has right extension)
-
-        # if file is not found in current directory,
-        # try the data directory at same level
+        # check that path ends in MS Excel file extension ('.xlsx')
+        assert path.endswith('.xlsx') 
+        if path.startswith('~'):
+            path = expanduser(path)
+        else:
+            path = os.path.abspath(path)
+        
         if not os.path.isfile(path):
-            path = os.path.join('data', os.path.basename(path))
+            # if file is not found in current directory
+            # try the home directory
+            path = os.path.join(self.settings['home'], 
+                                os.path.basename(path))
         assert os.path.isfile(path)  # File must exist or we give up
+        return path
 
-        return os.path.abspath(path)
+    def _set_home(self, home):
+        if home:
+            home = os.path.abspath(home)
+        else:
+            home = join(expanduser('~'), 'tdsmdata')
 
-    def _get_or_create_output_dir(self):
-        """Ensure that output directory exists or fail."""
-        output_dir = os.path.join(self.dir, self.filename + '_output')
-        if not os.path.exists(output_dir):
+        if not os.path.exists(home):
+            home = self._get_or_create_dir(home)
+
+        return home
+
+    def _get_or_create_dir(self, dir):
+        """Ensure that a directory exists and, if not, create it."""
+        if not os.path.exists(dir):
             try:
-                os.makedirs(output_dir)
+                os.makedirs(dir)
             except:
-                _ = ('Could not find or create output '
+                _ = ('Could not find or create '
                      'directory; check permissions: {}')
-                raise IOError(_.format(output_dir))
-        return output_dir
+                raise IOError(_.format(dir))
+        return dir
+
+    def _load_config(self):
+        """Load the configuration settings from JSON file.
+
+        If this is first run, the config file is not found,
+        and in that case it is created with empty settings.
+        """
+        config = join(self.settings['config'],
+                      'config.json')
+        try:
+            with open(config, 'r') as fh:
+                settings = json.load(fh)
+        except:
+            # No settings file found, 
+            # therefore save current settings
+            self._save_config()
+            settings = self.settings
+        return settings
+
+    def _save_config(self):
+        config = join(self.settings['config'],
+                      'config.json')
+        try:
+            with open(config, 'w') as fh:
+                json.dump(self.settings, fh)
+        except:
+            _ = 'Could not create config file: {}'
+            raise IOError(_.format(config))
+
+    def __getattr__(self, k):
+        assert type(k) == str
+        k = k.lower()
+        return self.settings.get(k, '')
+
+    def __str__(self):
+        output = ''
+        for k in ['home', 'source', 'output', 'target', 'config']:
+            row = '\n{key}: {value}'.format(key=k.upper(),
+                                            value=self.settings[k])
+            output += row
+        return output
 
 
 class DataManager(object):
@@ -115,8 +224,8 @@ class DataManager(object):
         in each worksheet of the input spreadsheet (columns)"""
 
     def save(self):
-        fn = '{}_results.xlsx'.format(self.pm.filename)
-        path = self.pm.make_path('data', fn)
+        # fn = '{}_results.xlsx'.format(self.pm.filename)
+        path = self.pm.target
         writer = pd.ExcelWriter(path)
 
         # Save each sheet (a duplicate of the input data)
@@ -159,7 +268,7 @@ class DataManager(object):
             cols = df[[col for col in df.columns if col.startswith(dim)]]
             col_before = '{}_diff_Before'.format(dim)
             col_after = '{}_diff_After'.format(dim)
-            delta = abs(cols[col_after] - cols[col_before]) / cols[col_before]
+            delta = (cols[col_after] - cols[col_before]) / cols[col_before]
 
             label = '{}_strain'.format(dim)
             holder[label] = delta
@@ -442,6 +551,7 @@ class DataManager(object):
 
 if __name__ == '__main__':
     from pprint import pprint
-    dm = DataManager('MockPoints_09.xlsx')
-    dm.save()
+    pm = PathManager('~/Desktop/neural/MockPoints_09.xlsx')
+    print(pm)
+    
 

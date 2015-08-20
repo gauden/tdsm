@@ -31,19 +31,24 @@ def _extract_hilights(hilite):
                     'take values `edge` or `vertex` and this determines '
                     'how neighbouring triangles are selected.'))
 @click.option('--hilite', default='',
-              help=('Indices of tetrahedra to be highlighted in plot. '
-                    'Enter comma-separated string e.g. "7, 20, 32"'))
-@click.argument('path')
-def analyze(plot, neighbour, hilite, path):
-    """Read in coordinates from spreadsheet at PATH and 
+              help=('If `NEIGHBOUR` is not set, `HILITE` contains a list '
+                    'of tetrahedra to be highlighted in the plot. '
+                    'Enter comma-separated string e.g. "7, 20, 32" '
+                    'listing the indices of the desired tetrahedra. '
+                    'If `NEIGHBOUR` is set, then `HILITE` should contain '
+                    'just one index of one triangle to be highlighted, '
+                    'e.g. "12".'))
+@click.argument('source')
+def analyze(plot, neighbour, hilite, source):
+    """Read in coordinates from spreadsheet at SOURCE and
     conduct numerical and visual analysis."""
-    dm = DataManager(path)
+    dm = DataManager(source)
     dm.save()
     if plot in dm.sheets:
         highlights = _extract_hilights(hilite) if hilite else ''
         viz = Plot(dm=dm, sheet=plot, neighbour=neighbour, highlights=highlights)
         viz.show()
-    click.echo('Analyses saved to: {}\n'.format(dm.pm.output_dir))
+    click.echo('\nReference paths for project: {}\n'.format(dm.pm))
 
 
 if __name__ == '__main__':

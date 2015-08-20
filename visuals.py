@@ -84,7 +84,7 @@ class Plot(object):
 
     def show(self):
         message = ('\nPlot will be shown in a separate, interactive window.\n'
-                   'Close that window to terminate this program.\n')
+                   'Close that window to end this session.\n')
         click.echo(message)
         pylab.show()
         click.echo('Plotting completed.\n')
