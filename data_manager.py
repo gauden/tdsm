@@ -9,6 +9,7 @@ from itertools import combinations
 import json
 
 import numpy as np
+from numpy.linalg import norm
 import pandas as pd
 from scipy.spatial import Delaunay, ConvexHull
 
@@ -215,6 +216,9 @@ class DataManager(object):
         """Store all the triangles in the base triangulation 
         in a numpy array."""
 
+        self.all_triangles_area = self._get_area_of_all_triangles()
+        """Array of area of each triangle"""
+
         self.triangles_by_vertex = self._get_neighbours_by_vertex()
         """Create a dict keyed on vertex index, with list of all 
         triangles that share that vertex."""
@@ -240,6 +244,12 @@ class DataManager(object):
         lengths_df.index.names = ['idx']
         lengths_df.to_excel(writer, 'Lengths')
 
+        # Save the After-Before shear for each triangle
+        shear_df = self._get_shear(lengths_df)
+        shear_df['area'] = self._get_area_of_all_triangles()
+        shear_df = self._get_normalized_shear(shear_df)
+        shear_df.to_excel(writer, 'Shear')
+
         # Save the in x, y, z strains for each triangle
         strains_df = self._get_xyz_strains(lengths_df)
         strains_df.index.names = ['idx']
@@ -247,9 +257,57 @@ class DataManager(object):
                                                  strains_df)
         all_strains_df = pd.merge(strains_df, norm_strains_df,
                                   left_index=True, right_index=True)
-        all_strains_df.to_excel(writer, 'Strains')
+        all_strains_df.to_excel(writer, 'Strain')
 
         writer.save()
+
+    def _get_shear(self, lengths_df):
+        df = lengths_df  # just to keep it short
+
+        holder = pd.DataFrame()
+        tri_verts = [str(tuple(tri)) for tri in self.all_triangles]
+        holder['triangles'] = tri_verts
+        holder.index.names = ['idx']
+
+        for u, v in [('x','y'), ('z','y'), ('z','x')]:
+            bfr_num_label = '{}_diff_Before'.format(u)
+            bfr_denom_label = '{}_diff_Before'.format(v)
+            bfr = np.arctan(df[bfr_num_label] / df[bfr_denom_label])
+
+            aft_num_label = '{}_diff_After'.format(u)
+            aft_denom_label = '{}_diff_After'.format(v)
+            aft = np.arctan(df[aft_num_label] / df[aft_denom_label])
+
+            shear = aft - bfr
+            holder['{}_{}_shear'.format(u,v)] = shear
+        return holder
+
+    def _get_normalized_shear(self, shear_df):
+        """Add three columns of normalized shear: shear / area."""
+
+        norm_shear = []
+        for idx in range(len(self.all_triangles)):
+            record = {'idx': idx}
+            nghbrs = self.find_neighbours(self.all_triangles[idx],
+                                          by='edge')
+            group_list = [str(tuple(n)) for n in nghbrs]
+            group_selector = shear_df.triangles.isin(group_list)
+            group_df = shear_df.ix[group_selector]
+
+            group_area = group_df.area.sum()
+            factors = group_df.area / group_area
+
+            for u, v in [('x','y'), ('z','y'), ('z','x')]:
+                new_label = '{}_{}_shear_norm'.format(u,v)
+                numerator = '{}_{}_shear'.format(u,v)
+                record[new_label] = sum(group_df[numerator] * factors)
+            norm_shear.append(record)
+
+        norm_shear_df = pd.DataFrame(norm_shear)
+        norm_shear_df.set_index('idx', inplace=True)
+        shear_df = pd.merge(shear_df, norm_shear_df,
+                            left_index=True, right_index=True)
+        return shear_df
 
     def _get_xyz_strains(self, df):
         """
@@ -261,6 +319,7 @@ class DataManager(object):
         holder = pd.DataFrame()
         tri_verts = [str(tuple(tri)) for tri in self.all_triangles]
         holder['triangles'] = tri_verts
+        holder.index.names = ['idx']
 
         col_names = [col for col in df.columns if 'diff' in col]
         df = df[col_names]
@@ -302,9 +361,8 @@ class DataManager(object):
                 strain_label = '{}_strain'.format(dim)
 
                 sum_of_diffs = group_df[diff_label].sum()
-                norm_strain[dim] = sum(group_df[diff_label] / 
-                                       sum_of_diffs * 
-                                       group_df[strain_label])
+                factors = group_df[strain_label] / sum_of_diffs
+                norm_strain[dim] = sum(group_df[diff_label] * factors)
             holder.append(norm_strain)
         norm_strains_df = pd.DataFrame(holder)
         norm_strains_df.rename(columns={'x': 'norm_x_strain',
@@ -416,9 +474,23 @@ class DataManager(object):
 
     def _find_all_triangles(self):
         trgls = self._gen_triangles()
-        # print(list(trgls)); exit()
         array = np.array(list(trgls))
         return self._unique_rows(array)
+
+    def _get_area_of_all_triangles(self):
+        """Calculate area of each triangle and return as a list."""
+
+        def area(vertices):
+            """Given three vertex coordinates as numpy arrays, 
+            return the area of a triangle."""
+            a,b,c = vertices
+            return 0.5 * norm(np.cross(b-a, c-a))
+
+        holder = []
+        trgl_vertices = self.vertices[self.all_triangles]
+        for item in trgl_vertices[:,]:
+            holder.append(area(item))
+        return np.array(holder)
 
     def _gen_triangles(self):
         """
@@ -552,6 +624,38 @@ class DataManager(object):
 if __name__ == '__main__':
     from pprint import pprint
     pm = PathManager('~/Desktop/neural/MockPoints_09.xlsx')
-    print(pm)
-    
+    dm = DataManager(pm)
+    dm.save()
+
+    # lengths_df = dm._get_xyz_lengths()
+    # shear_df = dm._get_shear(lengths_df)
+    # shear_df['area'] = dm._get_area_of_all_triangles()
+
+    # # for idx in range(len(dm.all_triangles)):
+    # #     neighbours = [str(tuple(tri)) 
+    # #                   for tri in dm.find_neighbours(dm.all_triangles[idx])]
+    # #     group = shear_df[shear_df['triangles'].isin(neighbours)]
+    # #     group_area = group.area.sum()
+    # #     factor = shear_df.area[idx] / group_area
+    # #     print(idx, dm.all_triangles[idx], shear_df.area[idx], group_area, factor)
+
+    # holder = []
+    # for idx in range(len(dm.all_triangles)):
+    #     nghbrs = dm.find_neighbours(dm.all_triangles[idx],
+    #                                 by='edge')
+
+    #     group_list = [str(tuple(n)) for n in nghbrs]
+    #     group_selector = shear_df.triangles.isin(group_list)
+    #     group_df = shear_df.ix[group_selector]
+    #     # print(group_df.head())
+
+    #     sum_of_areas = group_df.area.sum()
+    #     factors = group_df.area / sum_of_areas
+    #     # print(factors.ix[idx])
+    #     # print(sum(group_df.area / sum_of_areas))
+    #     # print(group_df.ix[idx, ['x_y_shear', 'z_y_shear' ,'z_x_shear']])
+    #     print(factors)
+    #     print(group_df['x_y_shear'])
+    #     print(sum(factors * group_df['x_y_shear']))
+    #     print()
 
