@@ -38,15 +38,21 @@ def _extract_hilights(hilite):
                     'If `NEIGHBOUR` is set, then `HILITE` should contain '
                     'just one index of one triangle to be highlighted, '
                     'e.g. "12".'))
+@click.option('--quiver', is_flag=True, default=False,
+              help='Flags whether a quiver layer is overlaid on the plot. '
+                   'If `--quiver` is not set, centroids are marked by '
+                   'circles.')
 @click.argument('source')
-def analyze(plot, neighbour, hilite, source):
+def analyze(plot, neighbour, hilite, source, quiver):
     """Read in coordinates from spreadsheet at SOURCE and
     conduct numerical and visual analysis."""
     dm = DataManager(source)
     dm.save()
     if plot in dm.sheets:
         highlights = _extract_hilights(hilite) if hilite else ''
-        viz = Plot(dm=dm, sheet=plot, neighbour=neighbour, highlights=highlights)
+        viz = Plot(dm=dm, sheet=plot,
+                   neighbour=neighbour, highlights=highlights,
+                   quiver=quiver)
         viz.show()
     click.echo('\nReference paths for project: {}\n'.format(dm.pm))
 

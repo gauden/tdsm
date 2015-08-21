@@ -625,6 +625,12 @@ if __name__ == '__main__':
     from pprint import pprint
     pm = PathManager('~/Desktop/neural/MockPoints_09.xlsx')
     dm = DataManager(pm)
+    print(dm.array('Before')[:,0],
+          dm.array('Before')[:,1],
+          dm.array('Before')[:,2],
+          dm.array('After')[:,0],
+          dm.array('After')[:,1],
+          dm.array('After')[:,2])
     dm.save()
 
     # lengths_df = dm._get_xyz_lengths()
