@@ -19,7 +19,7 @@ class Plot(object):
 
     def __init__(self, dm, sheet, title='',
                  neighbour='', highlights=[],
-                 quiver=False):
+                 quiver=False, masking=None):
         assert type(dm) == DataManager
         self.dm = dm
         self.sheet = sheet
@@ -30,7 +30,7 @@ class Plot(object):
         self.fig, self.ax = self._set_up_fig(title)
 
         if quiver:
-            self.add_quiver()
+            self.add_quiver(masking=masking)
 
         # if neighbour == '':
         #     self.fig, self.ax = self.create_fig(quiver=quiver)
@@ -105,7 +105,8 @@ class Plot(object):
                    before=np.array([]),
                    after=np.array([]),
                    components=np.array([]),
-                   scale=1):
+                   scale=1,
+                   masking=None):
         # TODO: modify the CLI to allow parameters to be passed to the Quiver function
         if after.size != 0 and components.size != 0: 
             # print('Using After and Components')
@@ -129,6 +130,13 @@ class Plot(object):
                                           norm_strains[:,2] * self.dm.dim.z])
             before = after - components
             scale = 0.1
+
+        if masking:
+            index_array = np.arange(len(after))
+            np.random.shuffle(index_array)
+            before = before[index_array[:masking]]
+            after = after[index_array[:masking]]
+            components = components[index_array[:masking]]
         
         x = after[:,0]
         y = after[:,1]
@@ -150,11 +158,11 @@ class Plot(object):
         click.echo('Plotting completed.\n')
 
 if __name__ == '__main__':
-    dm = DataManager('/Users/gauden/Desktop/neural/MockPoints_09.xlsx',
+    dm = DataManager('/Users/gauden/Desktop/neural/XY10degRotation.xlsx',
                      dim='512, 1024, 20')
     sheet = 'Before'
     highlights = [7, 8, 9]
 
     plot = Plot(dm, sheet)
-    plot.add_quiver()
+    plot.add_quiver(masking=100)
     plot.show()

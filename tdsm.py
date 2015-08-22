@@ -47,8 +47,11 @@ def _extract_hilights(hilite):
               help='Flags whether a quiver layer is overlaid on the plot. '
                    'If `--quiver` is not set, centroids are marked by '
                    'circles.')
+@click.option('--masking', default=None, type=int,
+              help='Only used on quiver plots. Specifies the number '
+                   'of arrows to be drawn.')
 @click.argument('source')
-def analyze(plot, neighbour, hilite, source, quiver, dim):
+def analyze(plot, neighbour, hilite, source, quiver, dim, masking):
     """Read in coordinates from spreadsheet at SOURCE and
     conduct numerical and visual analysis."""
     dm = DataManager(source, dim)
@@ -57,7 +60,7 @@ def analyze(plot, neighbour, hilite, source, quiver, dim):
         highlights = _extract_hilights(hilite) if hilite else ''
         viz = Plot(dm=dm, sheet=plot,
                    neighbour=neighbour, highlights=highlights,
-                   quiver=quiver)
+                   quiver=quiver, masking=masking)
         viz.show()
     click.echo('\nReference paths for project: {}\n'.format(dm.pm))
 
