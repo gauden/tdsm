@@ -199,7 +199,7 @@ class DataManager(object):
         self.vertices = self.panel[self.sheets[0]].values
         """Numpy array of vertex coordinates from first frame of the 
         dataset. This is the base index of vertices used in all 
-        calculations."""
+        calculations. Only from the first worksheet."""
 
         self.triangulation = self.get_tetrahedron_vertices()
         """Delaunay triangulation of the vertices in the first 
@@ -218,6 +218,10 @@ class DataManager(object):
 
         self.all_triangles_area = self._get_area_of_all_triangles()
         """Array of area of each triangle"""
+
+        self.edges_df = self._get_all_edges()
+        """DataFrame of edges with idx, vertices, coords,
+        and Euclidean distances"""
 
         self.triangles_by_vertex = self._get_neighbours_by_vertex()
         """Create a dict keyed on vertex index, with list of all 
@@ -238,6 +242,9 @@ class DataManager(object):
 
         # Save the list of volumes for each tetrahedron
         self.volumes_df.to_excel(writer, 'Volumes')
+
+        # Save the attributes in each edge of all triangles
+        self.edges_df.to_excel(writer, 'Edges')
 
         # Save the in x, y, z max dimension for each triangle
         lengths_df = self._get_xyz_lengths()
@@ -448,6 +455,50 @@ class DataManager(object):
         
         return holder
 
+    def _get_all_edges(self):
+        """
+        Prepare DataFrame with listing of edges by index and 
+        various attributes.
+
+        Attributes:
+        1. `idx`: index of the edge in DF and unique id for that edge
+        2. `edge`: tuple containing the index of the vertices 
+           (in ascending order)
+        3. `length_{sheet}`: for each sheet, record the Euclidean distance 
+                             between the two vertices that make up the edge.
+        """
+        holder = []
+        for tri in self.all_triangles:
+            edges = combinations(tri, 2)
+            holder.extend(edges)
+        all_edges = []
+        for edge in holder:
+            if edge[0] > edge[1]:
+                edge = tuple([edge[1], edge[0]])
+            all_edges.append(edge)
+        unique_edges = self._unique_rows(np.array(all_edges))
+        df = pd.DataFrame(unique_edges)
+        df['edge'] = [str(tuple(e)) for e in unique_edges]
+        df.columns = ['vertex_start', 'vertex_end', 'edge']
+        df.index.names = ['idx']
+        for sheet in self.sheets:
+            distances_series = self._calc_euclidean_distances(sheet, df)
+            df = pd.merge(df, distances_series,
+                          left_index=True, right_index=True)
+        return df
+
+    def _calc_euclidean_distances(self, sheet, edges_df):
+        vertices_array = edges_df[['vertex_start', 'vertex_end']].values
+        vertex_coords = self.array(sheet)[vertices_array]
+
+        holder = []
+        for idx in range(len(vertex_coords)):
+            dist = norm(vertex_coords[idx, 0] - vertex_coords[idx, 1])
+            holder.append(dist)
+        edges = pd.DataFrame(holder, columns=['euclid_{}'.format(sheet)])
+        edges.index.names = ['idx']
+        return edges
+
     def _get_neighbours_by_vertex(self):
         """Construct list of triangles that share a vertex.
 
@@ -625,43 +676,6 @@ if __name__ == '__main__':
     from pprint import pprint
     pm = PathManager('~/Desktop/neural/MockPoints_09.xlsx')
     dm = DataManager(pm)
-    print(dm.array('Before')[:,0],
-          dm.array('Before')[:,1],
-          dm.array('Before')[:,2],
-          dm.array('After')[:,0],
-          dm.array('After')[:,1],
-          dm.array('After')[:,2])
     dm.save()
-
-    # lengths_df = dm._get_xyz_lengths()
-    # shear_df = dm._get_shear(lengths_df)
-    # shear_df['area'] = dm._get_area_of_all_triangles()
-
-    # # for idx in range(len(dm.all_triangles)):
-    # #     neighbours = [str(tuple(tri)) 
-    # #                   for tri in dm.find_neighbours(dm.all_triangles[idx])]
-    # #     group = shear_df[shear_df['triangles'].isin(neighbours)]
-    # #     group_area = group.area.sum()
-    # #     factor = shear_df.area[idx] / group_area
-    # #     print(idx, dm.all_triangles[idx], shear_df.area[idx], group_area, factor)
-
-    # holder = []
-    # for idx in range(len(dm.all_triangles)):
-    #     nghbrs = dm.find_neighbours(dm.all_triangles[idx],
-    #                                 by='edge')
-
-    #     group_list = [str(tuple(n)) for n in nghbrs]
-    #     group_selector = shear_df.triangles.isin(group_list)
-    #     group_df = shear_df.ix[group_selector]
-    #     # print(group_df.head())
-
-    #     sum_of_areas = group_df.area.sum()
-    #     factors = group_df.area / sum_of_areas
-    #     # print(factors.ix[idx])
-    #     # print(sum(group_df.area / sum_of_areas))
-    #     # print(group_df.ix[idx, ['x_y_shear', 'z_y_shear' ,'z_x_shear']])
-    #     print(factors)
-    #     print(group_df['x_y_shear'])
-    #     print(sum(factors * group_df['x_y_shear']))
-    #     print()
+    
 

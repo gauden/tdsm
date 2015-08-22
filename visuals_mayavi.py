@@ -3,9 +3,11 @@
 from __future__ import (absolute_import, print_function,
                         division, unicode_literals)
 
-import matplotlib.pyplot as plt
-import pylab
-from mpl_toolkits.mplot3d import Axes3D
+# import matplotlib.pyplot as plt
+# import pylab
+# from mpl_toolkits.mplot3d import Axes3D
+
+from mayavi import mlab
 
 import click
 
@@ -92,12 +94,12 @@ class Plot(object):
             u = self.dm.array('After')[:,0] - self.dm.array('Before')[:,0]
             v = self.dm.array('After')[:,1] - self.dm.array('Before')[:,1]
             w = self.dm.array('After')[:,2] - self.dm.array('Before')[:,2]
-            ax.quiver(x, y, z, u, v, w, length=1, lw=2)
+            mlab.quiver(x, y, z, u, v, w, length=1, lw=2)
         else:
-            ax.scatter(xs=self.dm.array('Before')[:, 0],
+            mlab.scatter(xs=self.dm.array('Before')[:, 0],
                        ys=self.dm.array('Before')[:, 1],
                        zs=self.dm.array('Before')[:, 2], color='steelblue')
-            ax.scatter(xs=self.dm.array('After')[:, 0],
+            mlab.scatter(xs=self.dm.array('After')[:, 0],
                        ys=self.dm.array('After')[:, 1],
                        zs=self.dm.array('After')[:, 2], color='red')
 
