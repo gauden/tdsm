@@ -42,11 +42,16 @@ def _extract_hilights(hilite):
               help='Flags whether a quiver layer is overlaid on the plot. '
                    'If `--quiver` is not set, centroids are marked by '
                    'circles.')
+@click.option('--dim', default='',
+              help='Specifies the x, y, and z lengths of the '
+                   'microscope field. Mandatory parameter, '
+                   'program will exit if this is not provided. Should be '
+                   'a comma-separated list of the form: "512, 1024, 20"')
 @click.argument('source')
-def analyze(plot, neighbour, hilite, source, quiver):
+def analyze(plot, neighbour, hilite, source, quiver, dim):
     """Read in coordinates from spreadsheet at SOURCE and
     conduct numerical and visual analysis."""
-    dm = DataManager(source)
+    dm = DataManager(source, dim)
     dm.save()
     if plot in dm.sheets:
         highlights = _extract_hilights(hilite) if hilite else ''

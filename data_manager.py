@@ -175,6 +175,23 @@ class PathManager(object):
             output += row
         return output
 
+class Dimension(object):
+
+    def __init__(self, dim):
+        self.x, self.y, self.z = self._sanitize_dims(dim)
+
+    def _sanitize_dims(self, dim):
+        assert type(dim) == str
+        try:
+            dims = [int(item.strip()
+                    for item in dim.split(','))]
+            return dims
+        except:
+            msg = ('"{}" is not a valid input. Should be '
+                   'a comma-separated list of the form: "512, 1024, 20"')
+            click.echo(msg.format(dim))
+            exit()
+
 
 class DataManager(object):
     """
@@ -188,9 +205,13 @@ class DataManager(object):
        arrays of coordinates and vertices.
     """
 
-    def __init__(self, path_or_pm):
+    def __init__(self, path_or_pm, dim):
         self.pm = self._make_pm(path_or_pm)
         """Manage physical location of data, including output of results."""
+
+        self.dim = Dimension(dim)
+        """Specifies the x, y,and z lengths of the microscope field.
+        Mandatory parameter, program will exit if this is not provided."""
 
         self.sheets, self.panel = self.get_panel(self.pm.source)
         """List of worksheets in the original spreadsheet, and 
@@ -223,6 +244,10 @@ class DataManager(object):
         """DataFrame of edges with idx, vertices, coords,
         and Euclidean distances"""
 
+        self.lengths_df = self._get_xyz_lengths()
+        """DataFrame of centroids of triangles and dimensions
+        of their bounding boxes"""
+
         self.triangles_by_vertex = self._get_neighbours_by_vertex()
         """Create a dict keyed on vertex index, with list of all 
         triangles that share that vertex."""
@@ -247,20 +272,18 @@ class DataManager(object):
         self.edges_df.to_excel(writer, 'Edges')
 
         # Save the in x, y, z max dimension for each triangle
-        lengths_df = self._get_xyz_lengths()
-        lengths_df.index.names = ['idx']
-        lengths_df.to_excel(writer, 'Lengths')
+        self.lengths_df.to_excel(writer, 'Lengths')
 
         # Save the After-Before shear for each triangle
-        shear_df = self._get_shear(lengths_df)
+        shear_df = self._get_shear(self.lengths_df)
         shear_df['area'] = self._get_area_of_all_triangles()
         shear_df = self._get_normalized_shear(shear_df)
         shear_df.to_excel(writer, 'Shear')
 
         # Save the in x, y, z strains for each triangle
-        strains_df = self._get_xyz_strains(lengths_df)
+        strains_df = self._get_xyz_strains(self.lengths_df)
         strains_df.index.names = ['idx']
-        norm_strains_df = self._get_norm_strains(lengths_df,
+        norm_strains_df = self._get_norm_strains(self.lengths_df,
                                                  strains_df)
         all_strains_df = pd.merge(strains_df, norm_strains_df,
                                   left_index=True, right_index=True)
@@ -411,6 +434,7 @@ class DataManager(object):
                                  left_on='triangles',
                                  right_on='triangles')
             # holder_df = pd.concat((holder_df, sheet_df), axis=1)
+        holder_df.index.names = ['idx']
         return holder_df
 
     def array(self, sheet):
@@ -558,7 +582,7 @@ class DataManager(object):
 
         for tetrahedron in self.simplices:
             for triangle in combs(tetrahedron):
-                yield triangle
+                yield np.sort(triangle)
 
     def get_tetrahedron_vertices(self):
         """Get the vertices for Delaunay triangulation on the first frame.
@@ -677,5 +701,5 @@ if __name__ == '__main__':
     pm = PathManager('~/Desktop/neural/MockPoints_09.xlsx')
     dm = DataManager(pm)
     dm.save()
-    
+
 

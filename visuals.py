@@ -90,13 +90,13 @@ class Plot(object):
                                  highlighted_tri[:, 2],
                                  alpha=1)
 
-    def add_scatter(self):
-        self.ax.scatter(xs=self.dm.array('Before')[:, 0],
-                        ys=self.dm.array('Before')[:, 1],
-                        zs=self.dm.array('Before')[:, 2], color='steelblue')
-        self.ax.scatter(xs=self.dm.array('After')[:, 0],
-                        ys=self.dm.array('After')[:, 1],
-                        zs=self.dm.array('After')[:, 2], color='red')
+    def add_scatter(self, xs=[], ys=[], zs=[],
+                    color='steelblue'):
+        if type(xs) == list and xs == []:
+            xs = self.dmarray('Before')[:, 0]
+            ys = self.dmarray('Before')[:, 1]
+            zs = self.dmarray('Before')[:, 2]
+        self.ax.scatter(xs, ys, zs, color=color)
 
     def add_quiver(self, scale=1):
         x = self.dm.array('After')[:,0]
@@ -122,7 +122,9 @@ if __name__ == '__main__':
     sheet = 'Before'
     highlights = [7, 8, 9]
 
-    plot = Plot(dm, sheet, title='Quiver plot')
-    plot.add_quiver(scale=2)
-    plot.add_scatter()
+    plot = Plot(dm, sheet)
+    plot.add_scatter(xs = dm.lengths_df['x_centroid_After'],
+                     ys = dm.lengths_df['y_centroid_After'],
+                     zs = dm.lengths_df['z_centroid_After'],
+                     )
     plot.show()
