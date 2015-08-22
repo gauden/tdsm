@@ -13,6 +13,8 @@ from numpy.linalg import norm
 import pandas as pd
 from scipy.spatial import Delaunay, ConvexHull
 
+import click
+
 
 class PathManager(object):
     """
@@ -181,14 +183,14 @@ class Dimension(object):
         self.x, self.y, self.z = self._sanitize_dims(dim)
 
     def _sanitize_dims(self, dim):
-        assert type(dim) == str
+        assert type(dim) == unicode
         try:
-            dims = [int(item.strip()
-                    for item in dim.split(','))]
+            dims = [int(item.strip())
+                    for item in dim.split(',')]
             return dims
         except:
-            msg = ('"{}" is not a valid input. Should be '
-                   'a comma-separated list of the form: "512, 1024, 20"')
+            msg = ('\nDIM value of "{}" is not a valid input. Should be '
+                   'a comma-separated list of the form: "512, 1024, 20".\n')
             click.echo(msg.format(dim))
             exit()
 
@@ -252,6 +254,9 @@ class DataManager(object):
         """Create a dict keyed on vertex index, with list of all 
         triangles that share that vertex."""
 
+        self.strains_df = self._get_xyz_strains(self.lengths_df)
+        """DataFrame of normal strains for each triangle."""
+
         self.volumes_df = self.create_volumes_dataframe()
         """Pandas DataFrame holding the volume of each tetrahedron (rows)
         in each worksheet of the input spreadsheet (columns)"""
@@ -281,13 +286,7 @@ class DataManager(object):
         shear_df.to_excel(writer, 'Shear')
 
         # Save the in x, y, z strains for each triangle
-        strains_df = self._get_xyz_strains(self.lengths_df)
-        strains_df.index.names = ['idx']
-        norm_strains_df = self._get_norm_strains(self.lengths_df,
-                                                 strains_df)
-        all_strains_df = pd.merge(strains_df, norm_strains_df,
-                                  left_index=True, right_index=True)
-        all_strains_df.to_excel(writer, 'Strain')
+        self.strains_df.to_excel(writer, 'Strain')
 
         writer.save()
 
@@ -346,10 +345,10 @@ class DataManager(object):
               independent of the assumption that they are called 
               'Before' and 'After'
         """
-        holder = pd.DataFrame()
+        strains_df = pd.DataFrame()
         tri_verts = [str(tuple(tri)) for tri in self.all_triangles]
-        holder['triangles'] = tri_verts
-        holder.index.names = ['idx']
+        strains_df['triangles'] = tri_verts
+        strains_df.index.names = ['idx']
 
         col_names = [col for col in df.columns if 'diff' in col]
         df = df[col_names]
@@ -360,8 +359,14 @@ class DataManager(object):
             delta = (cols[col_after] - cols[col_before]) / cols[col_before]
 
             label = '{}_strain'.format(dim)
-            holder[label] = delta
-        return holder
+            strains_df[label] = delta
+        strains_df.index.names = ['idx']
+
+        norm_strains_df = self._get_norm_strains(self.lengths_df, strains_df)
+        all_strains_df = pd.merge(strains_df, norm_strains_df,
+                                  left_index=True, right_index=True)
+
+        return all_strains_df
 
     def _get_norm_strains(self, lengths_df, strains_df):
         """Create a DataFrame of normalised strains comparing worksheets
@@ -699,7 +704,7 @@ class DataManager(object):
 if __name__ == '__main__':
     from pprint import pprint
     pm = PathManager('~/Desktop/neural/MockPoints_09.xlsx')
-    dm = DataManager(pm)
+    dm = DataManager(pm, dim='512, 1024, 20')
     dm.save()
 
 

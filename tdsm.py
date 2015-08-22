@@ -25,6 +25,11 @@ def _extract_hilights(hilite):
 @click.command()
 @click.option('--plot', default='', type=str,
               help='Name of worksheet to be plotted.')
+@click.option('--dim', default='',
+              help='Specifies the x, y, and z lengths of the '
+                   'microscope field. Mandatory parameter, '
+                   'program will exit if this is not provided. Should be '
+                   'a comma-separated list of the form: "512, 1024, 20"')
 @click.option('--neighbour', default='', type=str,
               help=('If not set, defaults to tetrahedron plot. Otherwise '
                     'displays triangle plot. In that case, NEIGHBOUR can '
@@ -42,11 +47,6 @@ def _extract_hilights(hilite):
               help='Flags whether a quiver layer is overlaid on the plot. '
                    'If `--quiver` is not set, centroids are marked by '
                    'circles.')
-@click.option('--dim', default='',
-              help='Specifies the x, y, and z lengths of the '
-                   'microscope field. Mandatory parameter, '
-                   'program will exit if this is not provided. Should be '
-                   'a comma-separated list of the form: "512, 1024, 20"')
 @click.argument('source')
 def analyze(plot, neighbour, hilite, source, quiver, dim):
     """Read in coordinates from spreadsheet at SOURCE and
