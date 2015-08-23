@@ -265,9 +265,17 @@ class DataManager(object):
         self.strains_df = self._get_xyz_strains(self.lengths_df)
         """DataFrame of normal strains for each triangle."""
 
+        self.shear_df = self._get_shear(self.lengths_df)
+        """Pandas DataFrame holding the After-Before shear for 
+        each triangle."""
+
         self.volumes_df = self.create_volumes_dataframe()
         """Pandas DataFrame holding the volume of each tetrahedron (rows)
         in each worksheet of the input spreadsheet (columns)"""
+
+        self.mean_euclidean_strain_df = self._get_mean_euclidean_strain_by_tri()
+        """Pandas DataFrame holding the non-normalised Euclidean 
+        strain as an average of the three edges of each triangle."""
 
     def save(self):
         # fn = '{}_results.xlsx'.format(self.pm.filename)
@@ -284,14 +292,17 @@ class DataManager(object):
         # Save the attributes in each edge of all triangles
         self.edges_df.to_excel(writer, 'Edges')
 
+        # the non-normalised Euclidean strain of each triangle
+        self.mean_euclidean_strain_df.to_excel(writer, 'Euclid')
+
         # Save the in x, y, z max dimension for each triangle
         self.lengths_df.to_excel(writer, 'Lengths')
 
         # Save the After-Before shear for each triangle
-        shear_df = self._get_shear(self.lengths_df)
-        shear_df['area'] = self._get_area_of_all_triangles()
-        shear_df = self._get_normalized_shear(shear_df)
-        shear_df.to_excel(writer, 'Shear')
+        # shear_df = self._get_shear(self.lengths_df)
+        # shear_df['area'] = self._get_area_of_all_triangles()
+        # shear_df = self._get_normalized_shear(shear_df)
+        self.shear_df.to_excel(writer, 'Shear')
 
         # Save the in x, y, z strains for each triangle
         self.strains_df.to_excel(writer, 'Strain')
@@ -317,6 +328,9 @@ class DataManager(object):
 
             shear = aft - bfr
             holder['{}_{}_shear'.format(u,v)] = shear
+
+        holder['area'] = self._get_area_of_all_triangles()
+        holder = self._get_normalized_shear(holder)
         return holder
 
     def _get_normalized_shear(self, shear_df):
@@ -537,6 +551,43 @@ class DataManager(object):
         edges.index.names = ['idx']
         return edges
 
+    def _get_mean_euclidean_strain_by_tri(self):
+        """
+        Interim method to store in a DataFrame the non-normalised
+        Euclidean strain as an average of the three edges of each
+        triangle.
+
+        TODO: Clean up all these functions to improve DRY
+        TODO: Create mapping centroid - tetra - tri - edge - vertex
+        TODO: refactor all functions to use this mapping efficiently
+        """
+        def _get_sorted_unique_edges_from_tri(tri):
+            assert type(tri) == np.ndarray
+            holder = []
+            for edge in combinations(tri, 2):
+                edge = np.sort(edge)
+                holder.append(edge)
+            return holder
+
+        def _average_euclid_strain(tri):
+            assert type(tri) == np.ndarray
+            strains = pd.Series()
+            for edge in _get_sorted_unique_edges_from_tri(tri):
+                vs, ve = edge
+                has_vs = (self.edges_df.vertex_start == vs)
+                has_ve = (self.edges_df.vertex_end == ve)
+                strains = strains.append(self.edges_df[has_vs & has_ve].euclidean_strain)
+            return strains.mean()
+
+        holder = []
+        for tri in self.all_triangles:
+            average_strain = _average_euclid_strain(tri)
+            row = tuple([str(tri), average_strain])
+            holder.append(row)
+        tri_average_strain_df = pd.DataFrame(holder, columns=['triangles', 
+                                                              'crude_mean_euclidean_strain'])
+        return tri_average_strain_df
+
     def _get_neighbours_by_vertex(self):
         """Construct list of triangles that share a vertex.
 
@@ -714,6 +765,4 @@ if __name__ == '__main__':
     from pprint import pprint
     pm = PathManager('~/Desktop/neural/MockPoints_09.xlsx')
     dm = DataManager(pm, dim='512, 1024, 20')
-    # dm.save()
-
-    print(dm.all_triangles[0])
+    dm.save()
