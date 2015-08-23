@@ -50,8 +50,15 @@ def _extract_hilights(hilite):
 @click.option('--masking', default=None, type=int,
               help='Only used on quiver plots. Specifies the number '
                    'of arrows to be drawn.')
+@click.option('--scale', default=1.0,
+              help='Only used on quiver plots. Specifies the relative unit '
+                   'of the arrows in relation to the units of the data.')
+@click.option('--seed', default=1234,
+              help='Set the seed for random number generator in plots '
+                   'where random data points are being plotted.')
 @click.argument('source')
-def analyze(plot, neighbour, hilite, source, quiver, dim, masking):
+def analyze(plot, neighbour, hilite, source,
+            quiver, dim, masking, scale, seed):
     """Read in coordinates from spreadsheet at SOURCE and
     conduct numerical and visual analysis."""
     dm = DataManager(source, dim)
@@ -60,7 +67,8 @@ def analyze(plot, neighbour, hilite, source, quiver, dim, masking):
         highlights = _extract_hilights(hilite) if hilite else ''
         viz = Plot(dm=dm, sheet=plot,
                    neighbour=neighbour, highlights=highlights,
-                   quiver=quiver, masking=masking)
+                   quiver=quiver, masking=masking, scale=scale,
+                   seed=seed)
         viz.show()
     click.echo('\nReference paths for project: {}\n'.format(dm.pm))
 

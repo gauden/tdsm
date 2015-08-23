@@ -194,6 +194,14 @@ class Dimension(object):
             click.echo(msg.format(dim))
             exit()
 
+    @property
+    def max(self):
+        return max(self.x, self.y, self.z)
+
+    @property
+    def min(self):
+        return min(self.x, self.y, self.z)
+
 
 class DataManager(object):
     """
@@ -514,6 +522,7 @@ class DataManager(object):
             distances_series = self._calc_euclidean_distances(sheet, df)
             df = pd.merge(df, distances_series,
                           left_index=True, right_index=True)
+        df['euclidean_strain'] = (df.euclid_After - df.euclid_Before) / df.euclid_Before
         return df
 
     def _calc_euclidean_distances(self, sheet, edges_df):
@@ -705,6 +714,6 @@ if __name__ == '__main__':
     from pprint import pprint
     pm = PathManager('~/Desktop/neural/MockPoints_09.xlsx')
     dm = DataManager(pm, dim='512, 1024, 20')
-    dm.save()
+    # dm.save()
 
-
+    print(dm.all_triangles[0])

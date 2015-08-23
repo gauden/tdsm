@@ -3,6 +3,8 @@
 from __future__ import (absolute_import, print_function,
                         division, unicode_literals)
 
+import os
+import glob
 import random
 
 import matplotlib.pyplot as plt
@@ -12,17 +14,21 @@ from mpl_toolkits.mplot3d import Axes3D
 import numpy as np
 
 import click
-
+from wand.image import Image
 from data_manager import PathManager, DataManager
 
 class Plot(object):
 
     def __init__(self, dm, sheet, title='',
                  neighbour='', highlights=[],
-                 quiver=False, masking=None):
+                 quiver=False, masking=None, scale=1.0,
+                 seed=1234):
         assert type(dm) == DataManager
         self.dm = dm
         self.sheet = sheet
+
+        np.random.seed(seed)
+
         self.coords = self.dm.array(self.sheet)
         self.highlights = (highlights or 
                            list(range(len(self.dm.simplices))))
@@ -30,7 +36,7 @@ class Plot(object):
         self.fig, self.ax = self._set_up_fig(title)
 
         if quiver:
-            self.add_quiver(masking=masking)
+            self.add_quiver(masking=masking, scale=scale)
 
         # if neighbour == '':
         #     self.fig, self.ax = self.create_fig(quiver=quiver)
@@ -44,12 +50,17 @@ class Plot(object):
         fig = plt.figure()
         ax = fig.add_subplot(111, projection='3d')
 
+        min_val, max_val = self.dm.dim.min, self.dm.dim.max
         ax.set_xlabel('x')
         ax.set_xticks([])
+        # ax.set_xlim(min_val, max_val)
         ax.set_ylabel('y')
         ax.set_yticks([])
+        # ax.set_ylim(min_val, max_val)
         ax.set_zlabel('z')
         ax.set_zticks([])
+        # ax.set_zlim(min_val, max_val)
+
 
         if title:
             ax.set_title(title)
@@ -129,7 +140,6 @@ class Plot(object):
                                           norm_strains[:,1] * self.dm.dim.y,
                                           norm_strains[:,2] * self.dm.dim.z])
             before = after - components
-            scale = 0.1
 
         if masking:
             index_array = np.arange(len(after))
@@ -144,11 +154,52 @@ class Plot(object):
         u = components[:,0]
         v = components[:,1]
         w = components[:,2]
+
         for idx, arrow in enumerate(zip(x, y, z, u, v, w)):
             xa, ya, za, ua, va, wa = arrow
             dist = np.linalg.norm(after[idx] - before[idx])
             self.ax.quiver(xa, ya, za, ua, va, wa,
                            length=dist*scale, lw=2)
+
+        max_range = np.array([x.max()-x.min(), y.max()-y.min(), z.max()-z.min()]).max() / 2.0
+        mean_x = x.mean()
+        mean_y = y.mean()
+        mean_z = z.mean()
+        self.ax.set_xlim(mean_x - max_range, mean_x + max_range)
+        self.ax.set_ylim(mean_y - max_range, mean_y + max_range)
+        self.ax.set_zlim(mean_z - max_range, mean_z + max_range)
+        self.create_anim('test.gif')
+
+    def create_anim(self, fn='test.gif'):
+        directory = os.path.splitext(fn)[0]
+        cache = self.dm.pm.make_path('tmp', directory)
+        self.ax.dist = 8
+        for idx, elev in enumerate(range(-90, 90, 1)):
+            frame = str(idx).zfill(3)
+            self.ax.view_init(elev=elev, azim=90.)
+            plt.savefig(os.path.join(cache, 'frame_{}'.format(frame)))
+            # # self.ax.view_init(elev=0., azim=90.)
+        img_dir = self.dm.pm.make_path('img')
+        target_fn = os.path.join(img_dir, fn)
+        self._stitch_frames(cache, target_fn)
+
+    def _stitch_frames(self, source_dir, target_fn):
+        """Collate the Frames into an Animated GIF."""
+        images = glob.glob(os.path.join(source_dir, '*.png'))
+        with Image(filename=images[0]) as img:
+            for the_file in images[1:]:
+                try:
+                    with Image(filename=the_file) as new_frame:
+                        img.sequence.append(new_frame)
+                except Exception, e:
+                    print(e)
+            img.save(filename=target_fn)
+        self._clear_cache(source_dir)
+
+    def _clear_cache(self, cache):
+        images = glob.glob(os.path.join(cache, '*.png'))
+        for img in images:
+            os.remove(img)
 
     def show(self):
         message = ('\nPlot will be shown in a separate, interactive window.\n'
@@ -164,5 +215,5 @@ if __name__ == '__main__':
     highlights = [7, 8, 9]
 
     plot = Plot(dm, sheet)
-    plot.add_quiver(masking=100)
-    plot.show()
+    # plot.add_quiver(masking=100)
+    # plot.show()
