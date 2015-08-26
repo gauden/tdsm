@@ -11,7 +11,7 @@ import matplotlib.pyplot as plt
 import pylab
 from mpl_toolkits.mplot3d import Axes3D
 
-import numpy as np
+import numpy as np 
 
 import click
 from wand.image import Image
@@ -171,21 +171,24 @@ class Plot(object):
         self.create_anim('test.gif')
 
     def create_anim(self, fn='test.gif'):
+        print('Producing animation frames...')
         directory = os.path.splitext(fn)[0]
         cache = self.dm.pm.make_path('tmp', directory)
         self.ax.dist = 8
-        for idx, elev in enumerate(range(-90, 90, 1)):
+        for idx, elev in enumerate(range(-180, 180, 10)):
             frame = str(idx).zfill(3)
             self.ax.view_init(elev=elev, azim=90.)
-            plt.savefig(os.path.join(cache, 'frame_{}'.format(frame)))
+            plt.savefig(os.path.join(cache, 'frame_{}.jpg'.format(frame)))
+            print('Saved frame {}'.format(idx))
             # # self.ax.view_init(elev=0., azim=90.)
         img_dir = self.dm.pm.make_path('img')
         target_fn = os.path.join(img_dir, fn)
+        print('Frames saved to {}'.format(cache))
         self._stitch_frames(cache, target_fn)
 
     def _stitch_frames(self, source_dir, target_fn):
         """Collate the Frames into an Animated GIF."""
-        images = glob.glob(os.path.join(source_dir, '*.png'))
+        images = glob.glob(os.path.join(source_dir, '*.jpg'))
         with Image(filename=images[0]) as img:
             for the_file in images[1:]:
                 try:
@@ -194,10 +197,10 @@ class Plot(object):
                 except Exception, e:
                     print(e)
             img.save(filename=target_fn)
-        self._clear_cache(source_dir)
+        # self._clear_cache(source_dir)
 
     def _clear_cache(self, cache):
-        images = glob.glob(os.path.join(cache, '*.png'))
+        images = glob.glob(os.path.join(cache, '*.jpg'))
         for img in images:
             os.remove(img)
 
@@ -217,3 +220,4 @@ if __name__ == '__main__':
     plot = Plot(dm, sheet)
     # plot.add_quiver(masking=100)
     # plot.show()
+    

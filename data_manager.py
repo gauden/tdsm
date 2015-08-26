@@ -746,7 +746,7 @@ class DataManager(object):
             # Check that all columns are float64
             try:
                 for col in df.columns:
-                    assert df[col].dtype == 'float64'
+                    df[col] = df[col].astype(float)
             except:
                 _ = 'Columns not converting to floating point in frame "{}".'
                 raise TypeError(_.format(frame))
