@@ -11,6 +11,7 @@ import json
 import numpy as np
 from numpy.linalg import norm
 import pandas as pd
+import scipy
 from scipy.spatial import Delaunay, ConvexHull
 
 import click
@@ -202,6 +203,134 @@ class Dimension(object):
     def min(self):
         return min(self.x, self.y, self.z)
 
+class LookupManager(object):
+    """
+    Build up a lookup table for tetras, triangles, edges, vertices.
+
+    The table is a Pandas dataFrame with easy accessor functions.
+    """
+
+    def __init__(self, delaunay):
+        assert type(delaunay) == scipy.spatial.qhull.Delaunay
+
+        self.delaunay = delaunay
+        self.lookup_df = self.make_lookup_df()
+
+    def find_group(self, needle, source_col, target_col):
+        """
+        Search for `needle` inside `self.lookup_df`, under `source_col`,
+        returning all values under `target_col`.
+        """
+        assert type(source_col) == unicode
+        assert type(target_col) == unicode
+
+        haystack = self.lookup_df
+        
+        def prep_needle(dirty_ndl):
+            if type(dirty_ndl) in [int, float]:
+                # `dirty_ndl` may be an `int` if it is just one vertex
+                clean_needle = tuple(dirty_ndl)
+                
+            if (type(dirty_ndl) == tuple and 
+                type(dirty_ndl[0]) == tuple):
+                # if tuple of tuples convert to list of tuples
+                clean_needle = [row for row in dirty_ndl]
+                
+            if type(dirty_ndl) in [list, np.ndarray]:
+                # ensure that all input rows of `dirty_ndl` are sorted
+                clean_needle = self.sort_each_row(dirty_ndl)
+            elif (type(dirty_ndl) == tuple and
+                  type(dirty_ndl[0]) != tuple):
+                # ensure that all vertices in a bare tuple are sorted
+                clean_needle = tuple(np.sort(dirty_ndl))
+
+            return clean_needle
+
+        needle = prep_needle(needle)
+        
+        if type(needle[0]) == tuple:
+            holder = haystack[haystack[source_col].isin(needle)]
+        else:
+            holder = haystack[haystack[source_col] == needle]
+            
+        holder = holder[target_col].unique()
+        return holder
+
+    def get_coords(self, found_set):
+        """Convert a set of found shapes or edges retrieved by the
+        `find_group()` method into an array of point coordinates.
+        """
+        # convert the found set into an np.ndarray of indices
+        indices = np.array(list(found_set))
+
+        # use it to index and extract the coordinates from delaunay
+        coords_of_vertices = self.delaunay.points[indices]
+        return coords_of_vertices
+
+    def sort_each_row(self, ary):
+        """Sort the columns of each row of a two-dimensional array."""
+        rows = []
+        for row in ary:
+            sorted_row = tuple(np.sort(row))
+            rows.append(sorted_row)
+        return rows
+        
+    def get_unique_combinations(self, ary, n):
+        """
+        Given a list of tuples, ary, return a list of the
+        the unique n combinations of the items in each row of ary
+        as a new list of tuples.
+        """
+        assert type(n) == int
+        
+        rows = []
+        for comb in combinations(ary, n):
+            sorted_comb = tuple(np.sort(comb))
+            rows.append(sorted_comb)
+        return rows
+
+    def build_mapping(self, from_col, to_col, source):
+        assert type(from_col) == unicode
+        assert type(to_col) == unicode
+        assert type(source) == pd.Series
+        
+        items_per_comb = len(source[0]) - 1
+        holder_dict = {}
+        for row in source:
+            target = self.get_unique_combinations(row, items_per_comb)
+            holder_dict[row] = target
+
+        mapping_df = pd.DataFrame.from_dict(holder_dict, orient='index')
+        mapping_df.index.name = from_col
+        mapping_df = mapping_df.reset_index()
+        target_df = pd.melt(mapping_df,
+                            id_vars=[from_col],
+                            value_vars = [
+                                  col for col in mapping_df.columns
+                                  if col != from_col],
+                            value_name = to_col)
+        target_df.drop('variable', axis=1, inplace=True)
+        return target_df
+
+    def make_lookup_df(self):
+        tetras = self.sort_each_row(self.delaunay.simplices)
+        lookup_df = pd.DataFrame({'tetras': tetras})
+
+        maps = [('tetras', 'triangles'),
+                ('triangles', 'edges'),
+                ('edges', 'vertices')]
+
+        for from_col, to_col in maps:
+            map_df = self.build_mapping(from_col,
+                                        to_col,
+                                        lookup_df[from_col])
+            lookup_df = lookup_df.merge(map_df)
+
+        return lookup_df
+
+    def __str__(self):
+        return str(self.lookup_df.head())
+
 
 class DataManager(object):
     """
@@ -236,6 +365,11 @@ class DataManager(object):
         """Delaunay triangulation of the vertices in the first 
         worksheet. All analyses are calculated as the transformation of 
         these tetrahedra."""
+
+        self.map = LookupManager(self.triangulation)
+        """Defines a lookup table and methods for relating and searching
+        tetras, triangles, edges, vertices.
+        """
 
         self.simplices = self.triangulation.simplices
         """Provide convenient access to arrays of vertices of the tetrahedra. 
@@ -660,9 +794,9 @@ class DataManager(object):
         """
         # get values in first sheet as numpy array
         array = self.array(self.sheets[0])
-        tri = Delaunay(array)
-        #tet_vertices = [tuple(tet) for tet in tri.simplices]
-        return tri
+        delaunay = Delaunay(array)
+        #tet_vertices = [tuple(tet) for tet in delaunay.simplices]
+        return delaunay
 
     def create_volumes_dataframe(self):
         """Compile the volume changes of each tetrahedron.
@@ -763,6 +897,25 @@ class DataManager(object):
 
 if __name__ == '__main__':
     from pprint import pprint
-    pm = PathManager('~/Desktop/neural/MockPoints_09.xlsx')
+    pm = PathManager('../neural_data/MockPoints_09.xlsx')
     dm = DataManager(pm, dim='512, 1024, 20')
-    dm.save()
+    # dm.save()
+    print(dm.map)
+
+    triangle = (15, 17, 6)  # note that this works even with unsorted input
+    edge_group = dm.map.find_group(needle=triangle,
+                            source_col='triangles',
+                            target_col='edges')
+    triangles_grp = dm.map.find_group(needle=edge_group,
+                           source_col='edges',
+                           target_col='triangles')
+
+    print(triangles_grp)
+
+    grp_coords = dm.map.get_coords(triangles_grp)
+    print(grp_coords)
+
+
+
+
+
