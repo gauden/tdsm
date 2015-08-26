@@ -68,7 +68,7 @@ class PathManager(object):
             self.settings['home'] = self._set_home(dirname)
 
         filename = os.path.basename(self.settings['source'])[:-5]
-        output_dir = os.path.join(self.settings['home'], 
+        output_dir = os.path.join(self.settings['home'],
                                   filename + '_output')
         self.settings['output'] = self._get_or_create_dir(output_dir)
 
@@ -101,16 +101,16 @@ class PathManager(object):
     def _sanitize(self, path):
         """Check validity of path and return absolute path in the system."""
         # check that path ends in MS Excel file extension ('.xlsx')
-        assert path.endswith('.xlsx') 
+        assert path.endswith('.xlsx')
         if path.startswith('~'):
             path = expanduser(path)
         else:
             path = os.path.abspath(path)
-        
+
         if not os.path.isfile(path):
             # if file is not found in current directory
-            # try the home directory
-            path = os.path.join(self.settings['home'], 
+            #  try the home directory
+            path = os.path.join(self.settings['home'],
                                 os.path.basename(path))
         assert os.path.isfile(path)  # File must exist or we give up
         return path
@@ -178,8 +178,8 @@ class PathManager(object):
             output += row
         return output
 
-class Dimension(object):
 
+class Dimension(object):
     def __init__(self, dim):
         self.x, self.y, self.z = self._sanitize_dims(dim)
 
@@ -203,6 +203,7 @@ class Dimension(object):
     def min(self):
         return min(self.x, self.y, self.z)
 
+
 class LookupManager(object):
     """
     Build up a lookup table for tetras, triangles, edges, vertices.
@@ -225,34 +226,34 @@ class LookupManager(object):
         assert type(target_col) == unicode
 
         haystack = self.lookup_df
-        
+
         def prep_needle(dirty_ndl):
             if type(dirty_ndl) in [int, float]:
                 # `dirty_ndl` may be an `int` if it is just one vertex
                 clean_needle = tuple(dirty_ndl)
-                
-            if (type(dirty_ndl) == tuple and 
-                type(dirty_ndl[0]) == tuple):
+
+            if (type(dirty_ndl) == tuple and
+                        type(dirty_ndl[0]) == tuple):
                 # if tuple of tuples convert to list of tuples
                 clean_needle = [row for row in dirty_ndl]
-                
+
             if type(dirty_ndl) in [list, np.ndarray]:
                 # ensure that all input rows of `dirty_ndl` are sorted
                 clean_needle = self.sort_each_row(dirty_ndl)
             elif (type(dirty_ndl) == tuple and
-                  type(dirty_ndl[0]) != tuple):
+                          type(dirty_ndl[0]) != tuple):
                 # ensure that all vertices in a bare tuple are sorted
                 clean_needle = tuple(np.sort(dirty_ndl))
 
             return clean_needle
 
         needle = prep_needle(needle)
-        
+
         if type(needle[0]) == tuple:
             holder = haystack[haystack[source_col].isin(needle)]
         else:
             holder = haystack[haystack[source_col] == needle]
-            
+
         holder = holder[target_col].unique()
         return holder
 
@@ -274,7 +275,7 @@ class LookupManager(object):
             sorted_row = tuple(np.sort(row))
             rows.append(sorted_row)
         return rows
-        
+
     def get_unique_combinations(self, ary, n):
         """
         Given a list of tuples, ary, return a list of the
@@ -282,7 +283,7 @@ class LookupManager(object):
         as a new list of tuples.
         """
         assert type(n) == int
-        
+
         rows = []
         for comb in combinations(ary, n):
             sorted_comb = tuple(np.sort(comb))
@@ -293,7 +294,7 @@ class LookupManager(object):
         assert type(from_col) == unicode
         assert type(to_col) == unicode
         assert type(source) == pd.Series
-        
+
         items_per_comb = len(source[0]) - 1
         holder_dict = {}
         for row in source:
@@ -305,10 +306,10 @@ class LookupManager(object):
         mapping_df = mapping_df.reset_index()
         target_df = pd.melt(mapping_df,
                             id_vars=[from_col],
-                            value_vars = [
-                                  col for col in mapping_df.columns
-                                  if col != from_col],
-                            value_name = to_col)
+                            value_vars=[
+                                col for col in mapping_df.columns
+                                if col != from_col],
+                            value_name=to_col)
         target_df.drop('variable', axis=1, inplace=True)
         return target_df
 
@@ -451,7 +452,7 @@ class DataManager(object):
         holder['triangles'] = tri_verts
         holder.index.names = ['idx']
 
-        for u, v in [('x','y'), ('z','y'), ('z','x')]:
+        for u, v in [('x', 'y'), ('z', 'y'), ('z', 'x')]:
             bfr_num_label = '{}_diff_Before'.format(u)
             bfr_denom_label = '{}_diff_Before'.format(v)
             bfr = np.arctan(df[bfr_num_label] / df[bfr_denom_label])
@@ -461,7 +462,7 @@ class DataManager(object):
             aft = np.arctan(df[aft_num_label] / df[aft_denom_label])
 
             shear = aft - bfr
-            holder['{}_{}_shear'.format(u,v)] = shear
+            holder['{}_{}_shear'.format(u, v)] = shear
 
         holder['area'] = self._get_area_of_all_triangles()
         holder = self._get_normalized_shear(holder)
@@ -482,9 +483,9 @@ class DataManager(object):
             group_area = group_df.area.sum()
             factors = group_df.area / group_area
 
-            for u, v in [('x','y'), ('z','y'), ('z','x')]:
-                new_label = '{}_{}_shear_norm'.format(u,v)
-                numerator = '{}_{}_shear'.format(u,v)
+            for u, v in [('x', 'y'), ('z', 'y'), ('z', 'x')]:
+                new_label = '{}_{}_shear_norm'.format(u, v)
+                numerator = '{}_{}_shear'.format(u, v)
                 record[new_label] = sum(group_df[numerator] * factors)
             norm_shear.append(record)
 
@@ -569,7 +570,7 @@ class DataManager(object):
                 'x_max_{}', 'y_max_{}', 'z_max_{}',
                 'x_min_{}', 'y_min_{}', 'z_min_{}',
                 'x_diff_{}', 'y_diff_{}', 'z_diff_{}',
-               ]
+                ]
         holder_df = pd.DataFrame()
         holder_df['triangles'] = tri_verts
         # holder_df.set_index(['triangles',], inplace=True)
@@ -585,7 +586,7 @@ class DataManager(object):
             vertex_coords = self.array(sheet)[self.all_triangles]
             centroid_coords = np.mean(vertex_coords, axis=1)
 
-            holder = np.hstack((centroid_coords, sheet_maxima, 
+            holder = np.hstack((centroid_coords, sheet_maxima,
                                 sheet_minima, sheet_diffs))
             sheet_df = pd.DataFrame(holder, columns=sheet_cols)
             sheet_df['triangles'] = tri_verts
@@ -637,7 +638,7 @@ class DataManager(object):
             have_u = search_by_vertex(self.triangles_by_vertex[v], u)
             have_v = search_by_vertex(self.triangles_by_vertex[u], v)
             holder.append(np.concatenate([have_u, have_v]))
-        
+
         return holder
 
     def _get_all_edges(self):
@@ -695,6 +696,7 @@ class DataManager(object):
         TODO: Create mapping centroid - tetra - tri - edge - vertex
         TODO: refactor all functions to use this mapping efficiently
         """
+
         def _get_sorted_unique_edges_from_tri(tri):
             assert type(tri) == np.ndarray
             holder = []
@@ -718,7 +720,7 @@ class DataManager(object):
             average_strain = _average_euclid_strain(tri)
             row = tuple([str(tri), average_strain])
             holder.append(row)
-        tri_average_strain_df = pd.DataFrame(holder, columns=['triangles', 
+        tri_average_strain_df = pd.DataFrame(holder, columns=['triangles',
                                                               'crude_mean_euclidean_strain'])
         return tri_average_strain_df
 
@@ -743,7 +745,7 @@ class DataManager(object):
         a = a[order]
         diff = np.diff(a, axis=0)
         ui = np.ones(len(a), 'bool')
-        ui[1:] = (diff != 0).any(axis=1) 
+        ui[1:] = (diff != 0).any(axis=1)
         return a[ui]
 
     def _find_all_triangles(self):
@@ -757,12 +759,12 @@ class DataManager(object):
         def area(vertices):
             """Given three vertex coordinates as numpy arrays, 
             return the area of a triangle."""
-            a,b,c = vertices
-            return 0.5 * norm(np.cross(b-a, c-a))
+            a, b, c = vertices
+            return 0.5 * norm(np.cross(b - a, c - a))
 
         holder = []
         trgl_vertices = self.vertices[self.all_triangles]
-        for item in trgl_vertices[:,]:
+        for item in trgl_vertices[:, ]:
             holder.append(area(item))
         return np.array(holder)
 
@@ -771,6 +773,7 @@ class DataManager(object):
         Generate all triangles in each tetrahedron in the Delaunay
         triangulation of the first worksheet.
         """
+
         def combs(tetra):
             """
             Return the index of all vertices of each triangle in 
@@ -795,7 +798,7 @@ class DataManager(object):
         # get values in first sheet as numpy array
         array = self.array(self.sheets[0])
         delaunay = Delaunay(array)
-        #tet_vertices = [tuple(tet) for tet in delaunay.simplices]
+        # tet_vertices = [tuple(tet) for tet in delaunay.simplices]
         return delaunay
 
     def create_volumes_dataframe(self):
@@ -819,7 +822,7 @@ class DataManager(object):
                                            coords[:, 2], coords[:, 3])
             results[sheet] = vols
         df = pd.DataFrame(results,
-                          columns=['tetrahedron',] + self.sheets)
+                          columns=['tetrahedron', ] + self.sheets)
         vol_strain = abs(df.After - df.Before) / df.Before
         df['volume_strain'] = vol_strain
         df.index.names = ['idx_tetra']
@@ -827,7 +830,7 @@ class DataManager(object):
 
     def tetrahedron_centroids(self, sheet):
         coords = self.array(sheet)[self.simplices]
-        centroids = np.mean(coords[:,:, :],
+        centroids = np.mean(coords[:, :, :],
                             axis=1,
                             dtype=np.float64)
         return centroids
@@ -836,14 +839,14 @@ class DataManager(object):
         """Given coordinates of vertices, return volume of a tetrahedron.
         Reference: http://stackoverflow.com/a/24734583/1290420
         """
-        return np.abs(np.einsum('ij,ij->i', a-d, np.cross(b-d, c-d))) / 6
+        return np.abs(np.einsum('ij,ij->i', a - d, np.cross(b - d, c - d))) / 6
 
     def get_panel(self, path):
         xlsx = pd.ExcelFile(path)
         sheets = xlsx.sheet_names
         panel = pd.Panel({sheet: xlsx.parse(sheet,
                                             parse_cols='A:D',
-                                            index_col=0) 
+                                            index_col=0)
                           for sheet in sheets})
         panel.axes[1].name = 'centroid'
         self._run_panel_checks(panel)
@@ -863,7 +866,7 @@ class DataManager(object):
 
             # Check that there are no empty rows
             # (in a Pandas Panel of DataFrames, any empty rows mean that 
-            #  not all rows are equal in all worksheets)
+            # not all rows are equal in all worksheets)
             try:
                 assert not df.isnull().any().any()
             except:
@@ -897,20 +900,18 @@ class DataManager(object):
 
 if __name__ == '__main__':
     from pprint import pprint
+
     pm = PathManager('../neural_data/MockPoints_09.xlsx')
     dm = DataManager(pm, dim='512, 1024, 20')
     # dm.save()
-    print(dm.map)
 
     triangle = (15, 17, 6)  # note that this works even with unsorted input
     edge_group = dm.map.find_group(needle=triangle,
-                            source_col='triangles',
-                            target_col='edges')
+                                   source_col='triangles',
+                                   target_col='edges')
     triangles_grp = dm.map.find_group(needle=edge_group,
-                           source_col='edges',
-                           target_col='triangles')
-
-    print(triangles_grp)
+                                      source_col='edges',
+                                      target_col='triangles')
 
     grp_coords = dm.map.get_coords(triangles_grp)
     print(grp_coords)
