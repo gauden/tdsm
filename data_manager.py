@@ -217,7 +217,7 @@ class LookupManager(object):
         self.delaunay = delaunay
         self.lookup_df = self.make_lookup_df()
 
-    def find_group(self, needle, source_col, target_col):
+    def find_group(self, needle, source_col, target_col, coords=False):
         """
         Search for `needle` inside `self.lookup_df`, under `source_col`,
         returning all values under `target_col`.
@@ -228,6 +228,7 @@ class LookupManager(object):
         haystack = self.lookup_df
 
         def prep_needle(dirty_ndl):
+            clean_needle = None
             if type(dirty_ndl) in [int, float]:
                 # `dirty_ndl` may be an `int` if it is just one vertex
                 clean_needle = tuple(dirty_ndl)
@@ -254,8 +255,13 @@ class LookupManager(object):
         else:
             holder = haystack[haystack[source_col] == needle]
 
-        holder = holder[target_col].unique()
-        return holder
+        if not coords:
+            # return the indices of vertices in the found set
+            result = holder[target_col].unique()
+        else:
+            # convert the indices of vertices to point coordinates
+            result = self.get_coords(found_set=holder)
+        return result
 
     def get_coords(self, found_set):
         """Convert a set of found shapes or edges retrieved by the
@@ -289,6 +295,16 @@ class LookupManager(object):
             sorted_comb = tuple(np.sort(comb))
             rows.append(sorted_comb)
         return rows
+
+    def get_unique(self, col_name):
+        """Given a column name, return a dataframe of unique values in it."""
+        if col_name in self.lookup_df.columns:
+            col = self.lookup_df[col_name]
+            col.drop_duplicates(inplace=True)
+            col = col.reset_index(drop=True)
+        else:
+            col = pd.Series()
+        return col
 
     def build_mapping(self, from_col, to_col, source):
         assert type(from_col) == unicode
@@ -385,7 +401,7 @@ class DataManager(object):
         self.all_triangles_area = self._get_area_of_all_triangles()
         """Array of area of each triangle"""
 
-        self.edges_df = self._get_all_edges()
+        self.edges_df = self.get_edge_lengths()
         """DataFrame of edges with idx, vertices, coords,
         and Euclidean distances"""
 
@@ -420,6 +436,9 @@ class DataManager(object):
         # Save each sheet (a duplicate of the input data)
         for sheet in self.sheets:
             self.panel[sheet].to_excel(writer, sheet)
+
+        # Save the mapping from tetras->triangles->edges->vertices
+        self.map.lookup_df.astype(str).to_excel(writer, 'Mapping')
 
         # Save the list of volumes for each tetrahedron
         self.volumes_df.to_excel(writer, 'Volumes')
@@ -641,37 +660,30 @@ class DataManager(object):
 
         return holder
 
-    def _get_all_edges(self):
+    def get_edge_lengths(self):
         """
-        Prepare DataFrame with listing of edges by index and 
+        Prepare DataFrame with listing of edges by index and
         various attributes.
 
         Attributes:
         1. `idx`: index of the edge in DF and unique id for that edge
-        2. `edge`: tuple containing the index of the vertices 
+        2. `edge`: tuple containing the index of the vertices
            (in ascending order)
-        3. `length_{sheet}`: for each sheet, record the Euclidean distance 
+        3. `length_{sheet}`: for each sheet, record the Euclidean distance
                              between the two vertices that make up the edge.
         """
-        holder = []
-        for tri in self.all_triangles:
-            edges = combinations(tri, 2)
-            holder.extend(edges)
-        all_edges = []
-        for edge in holder:
-            if edge[0] > edge[1]:
-                edge = tuple([edge[1], edge[0]])
-            all_edges.append(edge)
-        unique_edges = self._unique_rows(np.array(all_edges))
-        df = pd.DataFrame(unique_edges)
-        df['edge'] = [str(tuple(e)) for e in unique_edges]
-        df.columns = ['vertex_start', 'vertex_end', 'edge']
-        df.index.names = ['idx']
+        edges = self.map.get_unique('edges')
+
+        df = pd.DataFrame(edges)
+        df[['vertex_start', 'vertex_end']] = df.edges.apply(pd.Series)
+        df = df[['vertex_start', 'vertex_end', 'edges']]
+        df.index.name = 'idx'
         for sheet in self.sheets:
             distances_series = self._calc_euclidean_distances(sheet, df)
             df = pd.merge(df, distances_series,
                           left_index=True, right_index=True)
         df['euclidean_strain'] = (df.euclid_After - df.euclid_Before) / df.euclid_Before
+        df = df.sort(['vertex_start', 'vertex_end'])
         return df
 
     def _calc_euclidean_distances(self, sheet, edges_df):
@@ -839,7 +851,9 @@ class DataManager(object):
         """Given coordinates of vertices, return volume of a tetrahedron.
         Reference: http://stackoverflow.com/a/24734583/1290420
         """
-        return np.abs(np.einsum('ij,ij->i', a - d, np.cross(b - d, c - d))) / 6
+        return np.abs(np.einsum('ij,ij->i',
+                                a - d,
+                                np.cross(b - d, c - d))) / 6
 
     def get_panel(self, path):
         xlsx = pd.ExcelFile(path)
@@ -885,8 +899,8 @@ class DataManager(object):
                 for col in df.columns:
                     df[col] = df[col].astype(float)
             except:
-                _ = 'Columns not converting to floating point in frame "{}".'
-                raise TypeError(_.format(frame))
+                msg = 'Columns not converting to floating point in frame "{}".'
+                raise TypeError(msg.format(frame))
 
     def _make_pm(self, path_or_pm):
         """Initialise the PathManager for this instance."""
@@ -905,16 +919,8 @@ if __name__ == '__main__':
     dm = DataManager(pm, dim='512, 1024, 20')
     # dm.save()
 
-    triangle = (15, 17, 6)  # note that this works even with unsorted input
-    edge_group = dm.map.find_group(needle=triangle,
-                                   source_col='triangles',
-                                   target_col='edges')
-    triangles_grp = dm.map.find_group(needle=edge_group,
-                                      source_col='edges',
-                                      target_col='triangles')
 
-    grp_coords = dm.map.get_coords(triangles_grp)
-    print(grp_coords)
+
 
 
 
