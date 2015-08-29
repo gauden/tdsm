@@ -217,7 +217,7 @@ class LookupManager(object):
         self.delaunay = delaunay
         self.lookup_df = self.make_lookup_df()
 
-    def find_group(self, needle, source_col, target_col, coords=False):
+    def find_group(self, needle, source_col, target_col, return_coords=False):
         """
         Search for `needle` inside `self.lookup_df`, under `source_col`,
         returning all values under `target_col`.
@@ -225,42 +225,42 @@ class LookupManager(object):
         assert type(source_col) == unicode
         assert type(target_col) == unicode
 
-        haystack = self.lookup_df
+        # ensure that `needle` is a tuple with with one `int` inside or
+        # a list of tuples but not a tuple of tuples
+        if type(needle) in [int, float]:
+            # `dirty_ndl` may be an `int` if it is just one vertex
+            needle = tuple(needle)
+        elif (type(needle) == tuple and type(needle[0]) == tuple):
+            # if tuple of tuples convert to list of tuples
+            needle = [row for row in needle]
 
-        def prep_needle(dirty_ndl):
-            clean_needle = None
-            if type(dirty_ndl) in [int, float]:
-                # `dirty_ndl` may be an `int` if it is just one vertex
-                clean_needle = tuple(dirty_ndl)
-
-            if (type(dirty_ndl) == tuple and
-                        type(dirty_ndl[0]) == tuple):
-                # if tuple of tuples convert to list of tuples
-                clean_needle = [row for row in dirty_ndl]
-
-            if type(dirty_ndl) in [list, np.ndarray]:
-                # ensure that all input rows of `dirty_ndl` are sorted
-                clean_needle = self.sort_each_row(dirty_ndl)
-            elif (type(dirty_ndl) == tuple and
-                          type(dirty_ndl[0]) != tuple):
-                # ensure that all vertices in a bare tuple are sorted
-                clean_needle = tuple(np.sort(dirty_ndl))
-
-            return clean_needle
-
-        needle = prep_needle(needle)
+        # at this stage, needle can be a list or array of tuples or just
+        # a single tuple; ensure that all inner tuples are sorted
+        if type(needle) in [list, np.ndarray]:
+            # ensure that all input rows of `dirty_ndl` are sorted
+            needle = self.sort_each_row(needle)
+        elif (type(needle) == tuple and
+                      type(needle[0]) != tuple):
+            # ensure that all vertices in a bare tuple are sorted
+            needle = tuple(np.sort(needle))
 
         if type(needle[0]) == tuple:
-            holder = haystack[haystack[source_col].isin(needle)]
+            # `needle` is a list or array of tuples, therefore look for
+            # any occurrence of each of its rows in the look-up table.
+            mask = self.lookup_df[source_col].isin(needle)
+            holder = self.lookup_df[mask]
         else:
-            holder = haystack[haystack[source_col] == needle]
+            # `needle` is a bare tuple of vertices, look for it directly
+            mask = self.lookup_df[source_col] == needle
+            holder = self.lookup_df[mask]
 
-        if not coords:
-            # return the indices of vertices in the found set
-            result = holder[target_col].unique()
-        else:
+        if return_coords:
             # convert the indices of vertices to point coordinates
             result = self.get_coords(found_set=holder)
+        else:
+            # return the indices of vertices in the found set
+            result = holder[target_col].unique()
+
         return result
 
     def get_coords(self, found_set):
@@ -276,10 +276,19 @@ class LookupManager(object):
 
     def sort_each_row(self, ary):
         """Sort the columns of each row of a two-dimensional array."""
+        if not isinstance(ary, np.ndarray):
+            ary = np.array(ary)
+
+        assert ary.ndim in [1, 2]
+
         rows = []
-        for row in ary:
-            sorted_row = tuple(np.sort(row))
-            rows.append(sorted_row)
+        if ary.ndim == 2:
+            for row in ary:
+                sorted_row = tuple(np.sort(row))
+                rows.append(sorted_row)
+        else:  # assumes ary is one-dimensional
+            rows = tuple(np.sort(ary))
+
         return rows
 
     def get_unique_combinations(self, ary, n):
@@ -493,7 +502,7 @@ class DataManager(object):
         norm_shear = []
         for idx in range(len(self.all_triangles)):
             record = {'idx': idx}
-            nghbrs = self.find_neighbours(self.all_triangles[idx],
+            nghbrs = self.find_triangle_neighbours(self.all_triangles[idx],
                                           by='edge')
             group_list = [str(tuple(n)) for n in nghbrs]
             group_selector = shear_df.triangles.isin(group_list)
@@ -559,8 +568,7 @@ class DataManager(object):
                                    right_on='triangles')
         holder = []
         for idx in range(len(self.all_triangles)):
-            nghbrs = self.find_neighbours(self.all_triangles[idx],
-                                          by='edge')
+            nghbrs = self.find_triangle_neighbours(self.all_triangles[idx], by='edge')
 
             group_list = [str(tuple(n)) for n in nghbrs]
             group_selector = full_strains_df.triangles.isin(group_list)
@@ -622,43 +630,35 @@ class DataManager(object):
         """Access coordinates from each worksheet as a numpy array."""
         return self.panel[sheet].values
 
-    def find_neighbours(self, triangle, by='edge'):
+    def find_triangle_neighbours(self, triangle,
+                                 by='edge', return_coords=False):
         """For a given triangle, find all its neighbours,
-        the search being conducted by `vertex` or by `edge`, 
+        the search being conducted by `vertex` or by `edge`,
         which are the two possible values of the `by` parameter.
         """
-        assert type(triangle) == np.ndarray
+        assert type(triangle) in [np.ndarray, tuple]
 
         if by == 'vertex':
-            holder = [self.triangles_by_vertex[v] for v in triangle]
+            vertex_set = self.map.find_group(needle=triangle,
+                                             source_col='triangles',
+                                             target_col='vertices')
+            triangle_set = self.map.find_group(needle=vertex_set,
+                                               source_col='vertices',
+                                               target_col='triangles',
+                                               return_coords=return_coords)
         elif by == 'edge':
-            holder = self._find_edge_sharers(triangle)
+            edge_set = self.map.find_group(needle=triangle,
+                                           source_col='triangles',
+                                           target_col='edges')
+            triangle_set = self.map.find_group(needle=edge_set,
+                                               source_col='edges',
+                                               target_col='triangles',
+                                               return_coords=return_coords)
         else:
             msg = 'Neighbour search can only be done by "vertex" or by "edge".'
             raise ValueError(msg)
 
-        full_list = np.concatenate(holder)
-        neighbours = self._unique_rows(full_list)
-        return neighbours
-
-    def _find_edge_sharers(self, tri):
-        """
-        Return non-unique array of all triangles sharing an edge with tri.
-        """
-        assert type(tri) == np.ndarray
-
-        def search_by_vertex(tri_array, vertex):
-            have_vertex = np.equal(tri_array, vertex).any(axis=1)
-            return tri_array[have_vertex]
-
-        holder = []
-        for edge in combinations(tri, 2):
-            u, v = edge
-            have_u = search_by_vertex(self.triangles_by_vertex[v], u)
-            have_v = search_by_vertex(self.triangles_by_vertex[u], v)
-            holder.append(np.concatenate([have_u, have_v]))
-
-        return holder
+        return triangle_set
 
     def get_edge_lengths(self):
         """
@@ -917,7 +917,13 @@ if __name__ == '__main__':
 
     pm = PathManager('../neural_data/MockPoints_09.xlsx')
     dm = DataManager(pm, dim='512, 1024, 20')
-    # dm.save()
+    dm.save()
+
+    for idx in range(len(dm.map.lookup_df.triangles)):
+        triangle = dm.map.lookup_df.triangles[idx]
+        print(triangle)
+        print(dm.find_triangle_neighbours(triangle))
+        print()
 
 
 

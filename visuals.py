@@ -87,7 +87,7 @@ class Plot(object):
                            idx=[], by='edge',
                            quiver=False):
         if idx:
-            nghbrs = self.dm.find_neighbours(self.dm.all_triangles[idx],
+            nghbrs = self.dm.find_triangle_neighbours(self.dm.all_triangles[idx],
                                              by=by)
             nghbr_coords = self.coords[nghbrs]
             # nghbr_coords = self.dm.vertices[nghbrs]
