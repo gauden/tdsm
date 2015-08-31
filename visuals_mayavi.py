@@ -77,7 +77,7 @@ class Plot(object):
                             alpha=0.1)
 
         highlighted_tri = self.coords[self.dm.all_triangles[idx]]
-        # highlighted_tri = self.dm.vertices[self.dm.all_triangles[idx]]
+        # highlighted_tri = self.dm.vertices[self.dm.all_triangle_vertices[idx]]
         ax.plot_trisurf(highlighted_tri[:, 0],
                         highlighted_tri[:, 1],
                         highlighted_tri[:, 2],

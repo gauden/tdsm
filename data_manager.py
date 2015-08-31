@@ -13,7 +13,6 @@ from numpy.linalg import norm
 import pandas as pd
 import scipy
 from scipy.spatial import Delaunay, ConvexHull
-
 import click
 
 
@@ -230,7 +229,7 @@ class LookupManager(object):
         if type(needle) in [int, float]:
             # `dirty_ndl` may be an `int` if it is just one vertex
             needle = tuple(needle)
-        elif (type(needle) == tuple and type(needle[0]) == tuple):
+        elif type(needle) == tuple and type(needle[0]) == tuple:
             # if tuple of tuples convert to list of tuples
             needle = [row for row in needle]
 
@@ -244,14 +243,15 @@ class LookupManager(object):
             # ensure that all vertices in a bare tuple are sorted
             needle = tuple(np.sort(needle))
 
+        source_col_idx = self.lookup_df.columns.get_loc(source_col)
         if type(needle[0]) == tuple:
             # `needle` is a list or array of tuples, therefore look for
             # any occurrence of each of its rows in the look-up table.
-            mask = self.lookup_df[source_col].isin(needle)
+            mask = self.lookup_df.ix[:,source_col_idx].isin(needle)
             holder = self.lookup_df[mask]
         else:
             # `needle` is a bare tuple of vertices, look for it directly
-            mask = self.lookup_df[source_col] == needle
+            mask = self.lookup_df.ix[:,source_col_idx] == needle
             holder = self.lookup_df[mask]
 
         if return_coords:
@@ -312,6 +312,7 @@ class LookupManager(object):
             col.drop_duplicates(inplace=True)
             col = col.reset_index(drop=True)
         else:
+            # if unknown column name, simply return an empty Series
             col = pd.Series()
         return col
 
@@ -382,28 +383,28 @@ class DataManager(object):
         """List of worksheets in the original spreadsheet, and 
         Pandas panel of DataFrames, one per worksheet."""
 
-        self.vertices = self.panel[self.sheets[0]].values
+        self.centroid_coords = self.panel[self.sheets[0]].values
         """Numpy array of vertex coordinates from first frame of the 
-        dataset. This is the base index of vertices used in all 
-        calculations. Only from the first worksheet."""
+        dataset. This are the base coordinates of vertices used in the
+        calculation of Delaunay. Only derived from the first worksheet."""
 
-        self.triangulation = self.get_tetrahedron_vertices()
+        self.delaunay = self.get_tetrahedron_vertices()
         """Delaunay triangulation of the vertices in the first 
         worksheet. All analyses are calculated as the transformation of 
         these tetrahedra."""
 
-        self.map = LookupManager(self.triangulation)
+        self.map = LookupManager(self.delaunay)
         """Defines a lookup table and methods for relating and searching
         tetras, triangles, edges, vertices.
         """
 
-        self.simplices = self.triangulation.simplices
+        self.simplices = self.delaunay.simplices
         """Provide convenient access to arrays of vertices of the tetrahedra. 
         Each row contains four vertices. Each cell of the row
         is the index of that vertex, pointing to the row in 
         the original worksheet that contains its x,y,z coordinates."""
 
-        self.all_triangles = self._find_all_triangles()
+        self.all_triangle_vertices = self._get_vertices_of_all_triangles()
         """Store all the triangles in the base triangulation 
         in a numpy array."""
 
@@ -418,14 +419,11 @@ class DataManager(object):
         """DataFrame of centroids of triangles and dimensions
         of their bounding boxes"""
 
-        self.triangles_by_vertex = self._get_neighbours_by_vertex()
-        """Create a dict keyed on vertex index, with list of all 
-        triangles that share that vertex."""
-
         self.strains_df = self._get_xyz_strains(self.lengths_df)
         """DataFrame of normal strains for each triangle."""
 
-        self.shear_df = self._get_shear(self.lengths_df)
+        # TODO work out the error on getting the area of all triangles
+        # self.shear_df = self._get_shear(self.lengths_df)
         """Pandas DataFrame holding the After-Before shear for 
         each triangle."""
 
@@ -442,33 +440,40 @@ class DataManager(object):
         path = self.pm.target
         writer = pd.ExcelWriter(path)
 
+        def tuple_to_str(df):
+            for col in df.columns:
+                if df[col].dtype == 'O':
+                    df[col] = df[col].apply(str)
+            return df
+
+        def save_df(df, xl_writer, worksheet):
+            df = tuple_to_str(df)
+            df.to_excel(xl_writer, worksheet)
+
         # Save each sheet (a duplicate of the input data)
         for sheet in self.sheets:
-            self.panel[sheet].to_excel(writer, sheet)
+            save_df(self.panel[sheet], writer, sheet)
 
         # Save the mapping from tetras->triangles->edges->vertices
-        self.map.lookup_df.astype(str).to_excel(writer, 'Mapping')
+        save_df(self.map.lookup_df, writer, 'Mapping')
 
         # Save the list of volumes for each tetrahedron
-        self.volumes_df.to_excel(writer, 'Volumes')
+        save_df(self.volumes_df, writer, 'Volumes')
 
         # Save the attributes in each edge of all triangles
-        self.edges_df.to_excel(writer, 'Edges')
+        save_df(self.edges_df, writer, 'Edges')
 
-        # the non-normalised Euclidean strain of each triangle
-        self.mean_euclidean_strain_df.to_excel(writer, 'Euclid')
+        # Save the non-normalised Euclidean strain of each triangle
+        save_df(self.mean_euclidean_strain_df, writer, 'Euclid')
 
         # Save the in x, y, z max dimension for each triangle
-        self.lengths_df.to_excel(writer, 'Lengths')
+        save_df(self.lengths_df, writer, 'Lengths')
 
         # Save the After-Before shear for each triangle
-        # shear_df = self._get_shear(self.lengths_df)
-        # shear_df['area'] = self._get_area_of_all_triangles()
-        # shear_df = self._get_normalized_shear(shear_df)
-        self.shear_df.to_excel(writer, 'Shear')
+        save_df(self.shear_df, writer, 'Shear')
 
         # Save the in x, y, z strains for each triangle
-        self.strains_df.to_excel(writer, 'Strain')
+        save_df(self.strains_df, writer, 'Strain')
 
         writer.save()
 
@@ -476,9 +481,9 @@ class DataManager(object):
         df = lengths_df  # just to keep it short
 
         holder = pd.DataFrame()
-        tri_verts = [str(tuple(tri)) for tri in self.all_triangles]
-        holder['triangles'] = tri_verts
-        holder.index.names = ['idx']
+        # tri_verts = [str(tuple(tri)) for tri in self.all_triangle_vertices]
+        holder['triangles'] = self.map.lookup_df.triangles
+        holder.index.name = 'idx'
 
         for u, v in [('x', 'y'), ('z', 'y'), ('z', 'x')]:
             bfr_num_label = '{}_diff_Before'.format(u)
@@ -500,10 +505,10 @@ class DataManager(object):
         """Add three columns of normalized shear: shear / area."""
 
         norm_shear = []
-        for idx in range(len(self.all_triangles)):
+        for idx in range(len(self.all_triangle_vertices)):
             record = {'idx': idx}
-            nghbrs = self.find_triangle_neighbours(self.all_triangles[idx],
-                                          by='edge')
+            nghbrs = self.find_triangle_neighbours(self.all_triangle_vertices[idx],
+                                                   by='edge')
             group_list = [str(tuple(n)) for n in nghbrs]
             group_selector = shear_df.triangles.isin(group_list)
             group_df = shear_df.ix[group_selector]
@@ -531,9 +536,9 @@ class DataManager(object):
               'Before' and 'After'
         """
         strains_df = pd.DataFrame()
-        tri_verts = [str(tuple(tri)) for tri in self.all_triangles]
+        tri_verts = [str(tuple(tri)) for tri in self.all_triangle_vertices]
         strains_df['triangles'] = tri_verts
-        strains_df.index.names = ['idx']
+        # strains_df.index.names = ['idx']
 
         col_names = [col for col in df.columns if 'diff' in col]
         df = df[col_names]
@@ -545,7 +550,7 @@ class DataManager(object):
 
             label = '{}_strain'.format(dim)
             strains_df[label] = delta
-        strains_df.index.names = ['idx']
+        strains_df.index.name = 'idx'
 
         norm_strains_df = self._get_norm_strains(self.lengths_df, strains_df)
         all_strains_df = pd.merge(strains_df, norm_strains_df,
@@ -567,8 +572,9 @@ class DataManager(object):
                                    left_on='triangles',
                                    right_on='triangles')
         holder = []
-        for idx in range(len(self.all_triangles)):
-            nghbrs = self.find_triangle_neighbours(self.all_triangles[idx], by='edge')
+        for idx in range(len(self.all_triangle_vertices)):
+            triangle = self.all_triangle_vertices[idx]
+            nghbrs = self.find_triangle_neighbours(triangle, by='edge')
 
             group_list = [str(tuple(n)) for n in nghbrs]
             group_selector = full_strains_df.triangles.isin(group_list)
@@ -592,7 +598,7 @@ class DataManager(object):
         return norm_strains_df
 
     def _get_xyz_lengths(self):
-        tri_verts = [str(tuple(tri)) for tri in self.all_triangles]
+        tri_verts = [str(tuple(tri)) for tri in self.all_triangle_vertices]
         cols = ['x_centroid_{}', 'y_centroid_{}', 'z_centroid_{}',
                 'x_max_{}', 'y_max_{}', 'z_max_{}',
                 'x_min_{}', 'y_min_{}', 'z_min_{}',
@@ -605,12 +611,12 @@ class DataManager(object):
         for sheet in self.sheets:
             sheet_cols = [col.format(sheet) for col in cols]
 
-            sheet_coords = self.array(sheet)[self.all_triangles]
+            sheet_coords = self.array(sheet)[self.all_triangle_vertices]
             sheet_minima = sheet_coords.min(axis=1)
             sheet_maxima = sheet_coords.max(axis=1)
             sheet_diffs = sheet_maxima - sheet_minima
 
-            vertex_coords = self.array(sheet)[self.all_triangles]
+            vertex_coords = self.array(sheet)[self.all_triangle_vertices]
             centroid_coords = np.mean(vertex_coords, axis=1)
 
             holder = np.hstack((centroid_coords, sheet_maxima,
@@ -682,7 +688,8 @@ class DataManager(object):
             distances_series = self._calc_euclidean_distances(sheet, df)
             df = pd.merge(df, distances_series,
                           left_index=True, right_index=True)
-        df['euclidean_strain'] = (df.euclid_After - df.euclid_Before) / df.euclid_Before
+        df['euclidean_strain'] = ((df.euclid_After - df.euclid_Before)
+                                  / df.euclid_Before)
         df = df.sort(['vertex_start', 'vertex_end'])
         return df
 
@@ -728,7 +735,7 @@ class DataManager(object):
             return strains.mean()
 
         holder = []
-        for tri in self.all_triangles:
+        for tri in self.all_triangle_vertices:
             average_strain = _average_euclid_strain(tri)
             row = tuple([str(tri), average_strain])
             holder.append(row)
@@ -742,10 +749,10 @@ class DataManager(object):
         This method used only during initialisation.
         """
         result = []
-        n = len(self.vertices)
+        n = len(self.centroid_coords)
         for vertex in range(n):
-            have_vertex = np.equal(self.all_triangles, vertex).any(axis=1)
-            result.append(self.all_triangles[have_vertex])
+            have_vertex = np.equal(self.all_triangle_vertices, vertex).any(axis=1)
+            result.append(self.all_triangle_vertices[have_vertex])
         return np.array(result)
 
     def _unique_rows(self, a):
@@ -760,10 +767,10 @@ class DataManager(object):
         ui[1:] = (diff != 0).any(axis=1)
         return a[ui]
 
-    def _find_all_triangles(self):
-        trgls = self._gen_triangles()
+    def _get_vertices_of_all_triangles(self):
+        trgls = self.map.get_unique('triangles')
         array = np.array(list(trgls))
-        return self._unique_rows(array)
+        return array
 
     def _get_area_of_all_triangles(self):
         """Calculate area of each triangle and return as a list."""
@@ -775,28 +782,10 @@ class DataManager(object):
             return 0.5 * norm(np.cross(b - a, c - a))
 
         holder = []
-        trgl_vertices = self.vertices[self.all_triangles]
+        trgl_vertices = self.centroid_coords[self.all_triangle_vertices]
         for item in trgl_vertices[:, ]:
             holder.append(area(item))
         return np.array(holder)
-
-    def _gen_triangles(self):
-        """
-        Generate all triangles in each tetrahedron in the Delaunay
-        triangulation of the first worksheet.
-        """
-
-        def combs(tetra):
-            """
-            Return the index of all vertices of each triangle in 
-            a tetrahedron.
-            """
-            assert type(tetra) == np.ndarray
-            return [np.array(comb) for comb in combinations(tetra, 3)]
-
-        for tetrahedron in self.simplices:
-            for triangle in combs(tetrahedron):
-                yield np.sort(triangle)
 
     def get_tetrahedron_vertices(self):
         """Get the vertices for Delaunay triangulation on the first frame.
@@ -807,10 +796,7 @@ class DataManager(object):
         2. As basis for visualization, keeping the same tetrahedra across 
            all deformations.
         """
-        # get values in first sheet as numpy array
-        array = self.array(self.sheets[0])
-        delaunay = Delaunay(array)
-        # tet_vertices = [tuple(tet) for tet in delaunay.simplices]
+        delaunay = Delaunay(self.centroid_coords)
         return delaunay
 
     def create_volumes_dataframe(self):
@@ -875,9 +861,6 @@ class DataManager(object):
         """
         base_index = []
         for frame, df in panel.iteritems():
-            # print(frame)
-            # print(df)
-
             # Check that there are no empty rows
             # (in a Pandas Panel of DataFrames, any empty rows mean that 
             # not all rows are equal in all worksheets)
@@ -913,22 +896,36 @@ class DataManager(object):
 
 
 if __name__ == '__main__':
-    from pprint import pprint
-
     pm = PathManager('../neural_data/MockPoints_09.xlsx')
     dm = DataManager(pm, dim='512, 1024, 20')
-    dm.save()
+    # dm.save()
 
-    for idx in range(len(dm.map.lookup_df.triangles)):
-        triangle = dm.map.lookup_df.triangles[idx]
-        print(triangle)
-        print(dm.find_triangle_neighbours(triangle))
-        print()
+    needle = (6, 15, 17)
 
-
-
-
-
-
-
-
+    # lu = dm.map.lookup_df
+    # print(lu)
+    # col_idx = lu.columns.get_loc('triangles')
+    #
+    # print('-' * 50)
+    # mask = lu.ix[:,col_idx] == needle
+    # print(mask.head())
+    # print(lu[mask].edges)
+    #
+    # print('-' * 50)
+    # mask = lu['triangles'] == needle
+    # print(mask.head())
+    # print(lu[mask].edges)
+    #
+    # print('-' * 50)
+    # edge_group = dm.map.find_group(needle, 'triangles', 'edges')
+    # print(edge_group)
+    # tri_group = dm.map.find_group(edge_group, 'edges', 'triangles')
+    # print(tri_group)
+    #
+    # print('-' * 50)
+    # print(dm.find_triangle_neighbours(needle))
+    #
+    # print('-' * 50)
+    # print(dm.shear_df.head())
+    #
+    # print(dm.map.lookup_df.triangles)
