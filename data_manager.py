@@ -504,10 +504,8 @@ class DataManager(object):
         norm_shear = []
         for idx in range(len(self.all_triangle_vertices)):
             record = {'idx': idx}
-            nghbrs = self.find_triangle_neighbours(self.all_triangle_vertices[idx],
-                                                   by='edge')
-            group_list = [str(tuple(n)) for n in nghbrs]
-            group_selector = shear_df.triangles.isin(group_list)
+            nghbrs = self.find_triangle_neighbours(self.all_triangle_vertices[idx])
+            group_selector = shear_df.triangles.isin(nghbrs)
             group_df = shear_df.ix[group_selector]
 
             group_area = group_df.area.sum()
