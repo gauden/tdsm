@@ -11,8 +11,7 @@ import json
 import numpy as np
 from numpy.linalg import norm
 import pandas as pd
-import scipy
-from scipy.spatial import Delaunay, ConvexHull
+from scipy.spatial import Delaunay
 import click
 
 
@@ -211,7 +210,7 @@ class LookupManager(object):
     """
 
     def __init__(self, delaunay):
-        assert type(delaunay) == scipy.spatial.qhull.Delaunay
+        assert type(delaunay) == Delaunay
 
         self.delaunay = delaunay
         self.lookup_df = self.make_lookup_df()
@@ -247,11 +246,11 @@ class LookupManager(object):
         if type(needle[0]) == tuple:
             # `needle` is a list or array of tuples, therefore look for
             # any occurrence of each of its rows in the look-up table.
-            mask = self.lookup_df.ix[:,source_col_idx].isin(needle)
+            mask = self.lookup_df.ix[:, source_col_idx].isin(needle)
             holder = self.lookup_df[mask]
         else:
             # `needle` is a bare tuple of vertices, look for it directly
-            mask = self.lookup_df.ix[:,source_col_idx] == needle
+            mask = self.lookup_df.ix[:, source_col_idx] == needle
             holder = self.lookup_df[mask]
 
         if return_coords:
@@ -388,7 +387,7 @@ class DataManager(object):
         dataset. This are the base coordinates of vertices used in the
         calculation of Delaunay. Only derived from the first worksheet."""
 
-        self.delaunay = self.get_tetrahedron_vertices()
+        self.delaunay = Delaunay(self.centroid_coords)
         """Delaunay triangulation of the vertices in the first 
         worksheet. All analyses are calculated as the transformation of 
         these tetrahedra."""
@@ -422,8 +421,7 @@ class DataManager(object):
         self.strains_df = self._get_xyz_strains(self.lengths_df)
         """DataFrame of normal strains for each triangle."""
 
-        # TODO work out the error on getting the area of all triangles
-        # self.shear_df = self._get_shear(self.lengths_df)
+        self.shear_df = self._get_shear(self.lengths_df)
         """Pandas DataFrame holding the After-Before shear for 
         each triangle."""
 
@@ -481,8 +479,7 @@ class DataManager(object):
         df = lengths_df  # just to keep it short
 
         holder = pd.DataFrame()
-        # tri_verts = [str(tuple(tri)) for tri in self.all_triangle_vertices]
-        holder['triangles'] = self.map.lookup_df.triangles
+        holder['triangles'] = self.map.get_unique('triangles')
         holder.index.name = 'idx'
 
         for u, v in [('x', 'y'), ('z', 'y'), ('z', 'x')]:
@@ -538,7 +535,6 @@ class DataManager(object):
         strains_df = pd.DataFrame()
         tri_verts = [str(tuple(tri)) for tri in self.all_triangle_vertices]
         strains_df['triangles'] = tri_verts
-        # strains_df.index.names = ['idx']
 
         col_names = [col for col in df.columns if 'diff' in col]
         df = df[col_names]
@@ -743,18 +739,6 @@ class DataManager(object):
                                                               'crude_mean_euclidean_strain'])
         return tri_average_strain_df
 
-    def _get_neighbours_by_vertex(self):
-        """Construct list of triangles that share a vertex.
-
-        This method used only during initialisation.
-        """
-        result = []
-        n = len(self.centroid_coords)
-        for vertex in range(n):
-            have_vertex = np.equal(self.all_triangle_vertices, vertex).any(axis=1)
-            result.append(self.all_triangle_vertices[have_vertex])
-        return np.array(result)
-
     def _unique_rows(self, a):
         """Given a numpy array, a, eliminate duplicate rows.
         
@@ -787,18 +771,6 @@ class DataManager(object):
             holder.append(area(item))
         return np.array(holder)
 
-    def get_tetrahedron_vertices(self):
-        """Get the vertices for Delaunay triangulation on the first frame.
-
-        Tuples of these vertices are used in two ways:
-
-        1. As keys for dicts of other values e.g. volumes
-        2. As basis for visualization, keeping the same tetrahedra across 
-           all deformations.
-        """
-        delaunay = Delaunay(self.centroid_coords)
-        return delaunay
-
     def create_volumes_dataframe(self):
         """Compile the volume changes of each tetrahedron.
 
@@ -813,17 +785,28 @@ class DataManager(object):
               independent of the assumption that they are called 
               'Before' and 'After'
         """
-        results = {'tetrahedron': [str(tet) for tet in self.simplices]}
+
+        def tetrahedron_volume(a, b, c, d):
+            """Given coordinates of vertices, return volume of a tetrahedron.
+            Reference: http://stackoverflow.com/a/24734583/1290420
+            """
+            vol = np.abs(np.einsum('ij,ij->i', a - d,
+                                   np.cross(b - d, c - d))) / 6
+            return vol
+
+        results = {'tetras': [tuple(np.sort(tet))
+                              for tet in self.simplices]}
         for sheet in self.sheets:
             coords = self.array(sheet)[self.simplices]
-            vols = self.tetrahedron_volume(coords[:, 0], coords[:, 1],
-                                           coords[:, 2], coords[:, 3])
+            vols = tetrahedron_volume(coords[:, 0], coords[:, 1],
+                                      coords[:, 2], coords[:, 3])
             results[sheet] = vols
         df = pd.DataFrame(results,
-                          columns=['tetrahedron', ] + self.sheets)
+                          columns=['tetras'] + self.sheets)
         vol_strain = abs(df.After - df.Before) / df.Before
         df['volume_strain'] = vol_strain
-        df.index.names = ['idx_tetra']
+        df.index.name = 'idx'
+        df = df.sort('tetras')
         return df
 
     def tetrahedron_centroids(self, sheet):
@@ -832,14 +815,6 @@ class DataManager(object):
                             axis=1,
                             dtype=np.float64)
         return centroids
-
-    def tetrahedron_volume(self, a, b, c, d):
-        """Given coordinates of vertices, return volume of a tetrahedron.
-        Reference: http://stackoverflow.com/a/24734583/1290420
-        """
-        return np.abs(np.einsum('ij,ij->i',
-                                a - d,
-                                np.cross(b - d, c - d))) / 6
 
     def get_panel(self, path):
         xlsx = pd.ExcelFile(path)
@@ -898,34 +873,4 @@ class DataManager(object):
 if __name__ == '__main__':
     pm = PathManager('../neural_data/MockPoints_09.xlsx')
     dm = DataManager(pm, dim='512, 1024, 20')
-    # dm.save()
-
-    needle = (6, 15, 17)
-
-    # lu = dm.map.lookup_df
-    # print(lu)
-    # col_idx = lu.columns.get_loc('triangles')
-    #
-    # print('-' * 50)
-    # mask = lu.ix[:,col_idx] == needle
-    # print(mask.head())
-    # print(lu[mask].edges)
-    #
-    # print('-' * 50)
-    # mask = lu['triangles'] == needle
-    # print(mask.head())
-    # print(lu[mask].edges)
-    #
-    # print('-' * 50)
-    # edge_group = dm.map.find_group(needle, 'triangles', 'edges')
-    # print(edge_group)
-    # tri_group = dm.map.find_group(edge_group, 'edges', 'triangles')
-    # print(tri_group)
-    #
-    # print('-' * 50)
-    # print(dm.find_triangle_neighbours(needle))
-    #
-    # print('-' * 50)
-    # print(dm.shear_df.head())
-    #
-    # print(dm.map.lookup_df.triangles)
+    dm.save()
