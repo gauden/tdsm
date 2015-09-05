@@ -407,12 +407,13 @@ class DataManager(object):
         """Store all the triangles in the base triangulation 
         in a numpy array."""
 
-        self.areas_df = self._get_area_of_all_triangles()
-        """Array of area of each triangle"""
-
         self.edges_df = self.get_edge_lengths()
         """DataFrame of edges with idx, vertices, coords,
         and Euclidean distances"""
+
+        self.areas_df = self.create_areas_dataframe()
+        """DataFrame of area of each triangle and of Euclidean
+        strain as an average of the three edges of each triangle"""
 
         self.lengths_df = self._get_xyz_lengths()
         """DataFrame of centroids of triangles and dimensions
@@ -429,10 +430,6 @@ class DataManager(object):
         """Pandas DataFrame holding the volume of each tetrahedron (rows)
         in each worksheet of the input spreadsheet (columns)"""
 
-        self.mean_euclidean_strain_df = self._get_mean_euclidean_strain_by_tri()
-        """Pandas DataFrame holding the non-normalised Euclidean 
-        strain as an average of the three edges of each triangle."""
-
     def save(self):
         # fn = '{}_results.xlsx'.format(self.pm.filename)
         path = self.pm.target
@@ -444,37 +441,39 @@ class DataManager(object):
                     df[col] = df[col].apply(str)
             return df
 
-        def save_df(df, xl_writer, worksheet):
+        def save_df(df, worksheet, xl_writer=writer):
             df = tuple_to_str(df)
             df.to_excel(xl_writer, worksheet)
 
         # Save each sheet (a duplicate of the input data)
         for sheet in self.sheets:
-            save_df(self.panel[sheet], writer, sheet)
+            save_df(self.panel[sheet], sheet)
 
-        # Save the mapping from tetras->triangles->edges->vertices
-        save_df(self.map.lookup_df, writer, 'Mapping')
+        dataframes_to_save = [
+            # Save the mapping from tetras->triangles->edges->vertices
+            (self.map.lookup_df, 'Mapping'),
 
-        # Save the list of volumes for each tetrahedron
-        save_df(self.volumes_df, writer, 'Volumes')
+            # Save the attributes in each edge of all triangles
+            (self.edges_df, 'Edges'),
 
-        # Save the list of volumes for each tetrahedron
-        save_df(self.areas_df, writer, 'Areas')
+            # Save the in x, y, z max dimension for each triangle
+            (self.lengths_df, 'Lengths'),
 
-        # Save the attributes in each edge of all triangles
-        save_df(self.edges_df, writer, 'Edges')
+            # Save the list of areas for each triangle
+            (self.areas_df, 'Areas'),
 
-        # Save the non-normalised Euclidean strain of each triangle
-        save_df(self.mean_euclidean_strain_df, writer, 'Euclid')
+            # Save the list of volumes for each tetrahedron
+            (self.volumes_df, 'Volumes'),
 
-        # Save the in x, y, z max dimension for each triangle
-        save_df(self.lengths_df, writer, 'Lengths')
+            # Save the After-Before shear for each triangle
+            (self.shear_df, 'Shear'),
 
-        # Save the After-Before shear for each triangle
-        save_df(self.shear_df, writer, 'Shear')
+            # Save the in x, y, z strains for each triangle
+            (self.strains_df, 'Strain'),
+            ]
 
-        # Save the in x, y, z strains for each triangle
-        save_df(self.strains_df, writer, 'Strain')
+        for df, sheet_name in dataframes_to_save:
+            save_df(df, sheet_name)
 
         writer.save()
 
@@ -702,44 +701,6 @@ class DataManager(object):
         edges.index.names = ['idx']
         return edges
 
-    def _get_mean_euclidean_strain_by_tri(self):
-        """
-        Interim method to store in a DataFrame the non-normalised
-        Euclidean strain as an average of the three edges of each
-        triangle.
-
-        TODO: Clean up all these functions to improve DRY
-        TODO: Create mapping centroid - tetra - tri - edge - vertex
-        TODO: refactor all functions to use this mapping efficiently
-        """
-
-        def _get_sorted_unique_edges_from_tri(tri):
-            assert type(tri) == np.ndarray
-            holder = []
-            for edge in combinations(tri, 2):
-                edge = np.sort(edge)
-                holder.append(edge)
-            return holder
-
-        def _average_euclid_strain(tri):
-            assert type(tri) == np.ndarray
-            strains = pd.Series()
-            for edge in _get_sorted_unique_edges_from_tri(tri):
-                vs, ve = edge
-                has_vs = (self.edges_df.vertex_start == vs)
-                has_ve = (self.edges_df.vertex_end == ve)
-                strains = strains.append(self.edges_df[has_vs & has_ve].euclidean_strain)
-            return strains.mean()
-
-        holder = []
-        for tri in self.all_triangle_vertices:
-            average_strain = _average_euclid_strain(tri)
-            row = tuple([str(tri), average_strain])
-            holder.append(row)
-        tri_average_strain_df = pd.DataFrame(holder, columns=['triangles',
-                                                              'crude_mean_euclidean_strain'])
-        return tri_average_strain_df
-
     def _unique_rows(self, a):
         """Given a numpy array, a, eliminate duplicate rows.
         
@@ -757,24 +718,70 @@ class DataManager(object):
         array = np.array(list(trgls))
         return array
 
-    def _get_area_of_all_triangles(self):
-        """Calculate area of each triangle and return as a list."""
+    def create_areas_dataframe(self):
+        # build DataFrame
+        areas_df = pd.DataFrame([],
+                                columns=['triangles', 'areas',
+                                         'mean_euclid_strain',
+                                         'norm_euclid_strain'])
 
+        areas_df['triangles'] = self.triangles
+        areas_df.reset_index(drop=True, inplace=True)
+        areas_df.index.name = 'idx'
+
+        areas_df['areas'] = self._get_area_of_triangles()
+
+        # add column of mean strains
+        mean_strains = self._get_mean_euclid_strain(areas_df)
+        areas_df['mean_euclid_strain'] = mean_strains
+
+        # add column of normalised strains
+        norm_strains = self._get_norm_euclid_strain(areas_df)
+        areas_df['norm_euclid_strain'] = norm_strains
+        return areas_df
+
+    def _get_area_of_triangles(self):
         def area(vertices):
-            """Given three vertex coordinates as numpy arrays, 
+            """Given three vertex coordinates as numpy arrays,
             return the area of a triangle."""
             a, b, c = vertices
             return 0.5 * norm(np.cross(b - a, c - a))
 
+        # calculate area of each triangle
         vertex_array = np.array(list(self.triangles))
         vertex_coords = self.centroid_coords[vertex_array]
         areas = [area(tri_coords)
                  for tri_coords in vertex_coords[:, ]]
-        areas_df = pd.DataFrame(dict(triangles=self.triangles,
-                                     areas=areas))
-        areas_df = areas_df[['triangles', 'areas']]
-        areas_df.index.name = 'idx'
-        return areas_df
+        return areas
+
+    def _get_mean_euclid_strain(self, areas_df):
+        def mean_strain(tri):
+            edge_grp = self.map.find_group(needle=tri,
+                                           source_col='triangles',
+                                           target_col='edges')
+            selector = self.edges_df.edges.isin(edge_grp)
+            strains = self.edges_df[selector].euclidean_strain
+            return strains.mean()
+
+        mean_euclid_strain = areas_df.triangles.apply(mean_strain)
+        return mean_euclid_strain
+
+    def _get_norm_euclid_strain(self, areas_df):
+        def norm_euclid_strain(tri):
+            edge_group = self.map.find_group(needle=tri,
+                                           source_col='triangles',
+                                           target_col='edges')
+            tri_group = self.map.find_group(needle=edge_group,
+                                          source_col='edges',
+                                          target_col='triangles')
+            selector = areas_df.triangles.isin(tri_group)
+            group_areas = areas_df[selector]
+            norm_area = group_areas.areas / group_areas.areas.sum()
+            norm_e_strain = group_areas.mean_euclid_strain * norm_area
+            return norm_e_strain.sum()
+
+        norm_strain = areas_df.triangles.apply(norm_euclid_strain)
+        return norm_strain
 
     def create_volumes_dataframe(self):
         """Compile the volume changes of each tetrahedron.
