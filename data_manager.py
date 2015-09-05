@@ -407,6 +407,10 @@ class DataManager(object):
         """Store all the triangles in the base triangulation 
         in a numpy array."""
 
+        self.displace_df = self.create_displacement_dataframe()
+        """DataFrame of x, y, x displacement (After-Before) around
+        the mean position of all centroids in each sheet."""
+
         self.edges_df = self.get_edge_lengths()
         """DataFrame of edges with idx, vertices, coords,
         and Euclidean distances"""
@@ -452,6 +456,9 @@ class DataManager(object):
         dataframes_to_save = [
             # Save the mapping from tetras->triangles->edges->vertices
             (self.map.lookup_df, 'Mapping'),
+
+            # Save the displacement of each centred centroid
+            (self.displace_df, 'Displacement'),
 
             # Save the attributes in each edge of all triangles
             (self.edges_df, 'Edges'),
@@ -782,6 +789,33 @@ class DataManager(object):
 
         norm_strain = areas_df.triangles.apply(norm_euclid_strain)
         return norm_strain
+
+    def create_displacement_dataframe(self):
+        displace = {}
+        for sheet in self.sheets:
+            vals = self.array(sheet)
+            means = vals.mean(axis=0)
+            centred = vals - means
+
+            displace[sheet] = centred
+
+            df_name = 'df_{}'.format(sheet)
+            cols = ['{}_{}'.format(axis, sheet) for axis in ['x', 'y', 'z']]
+
+            displace[df_name] = pd.DataFrame(vals, columns=cols)
+            centred_df = pd.DataFrame(centred, columns=cols)
+            displace[df_name] = displace[df_name].join(centred_df, rsuffix='_centred')
+
+        displace_df = displace['df_Before'].join(displace['df_After'])
+
+        for axis in ['x', 'y', 'z']:
+            col = '{}_displacement'.format(axis)
+            after = displace_df['{}_After_centred'.format(axis)]
+            before = displace_df['{}_Before_centred'.format(axis)]
+            displace_df[col] = after - before
+
+        displace_df.index = self.panel.Before.index
+        return displace_df
 
     def create_volumes_dataframe(self):
         """Compile the volume changes of each tetrahedron.
