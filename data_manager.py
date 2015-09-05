@@ -407,7 +407,7 @@ class DataManager(object):
         """Store all the triangles in the base triangulation 
         in a numpy array."""
 
-        self.all_triangles_area = self._get_area_of_all_triangles()
+        self.areas_df = self._get_area_of_all_triangles()
         """Array of area of each triangle"""
 
         self.edges_df = self.get_edge_lengths()
@@ -458,6 +458,9 @@ class DataManager(object):
         # Save the list of volumes for each tetrahedron
         save_df(self.volumes_df, writer, 'Volumes')
 
+        # Save the list of volumes for each tetrahedron
+        save_df(self.areas_df, writer, 'Areas')
+
         # Save the attributes in each edge of all triangles
         save_df(self.edges_df, writer, 'Edges')
 
@@ -494,7 +497,7 @@ class DataManager(object):
             shear = aft - bfr
             holder['{}_{}_shear'.format(u, v)] = shear
 
-        holder['area'] = self._get_area_of_all_triangles()
+        holder['area'] = self.areas_df.areas.values
         holder = self._get_normalized_shear(holder)
         return holder
 
@@ -763,11 +766,15 @@ class DataManager(object):
             a, b, c = vertices
             return 0.5 * norm(np.cross(b - a, c - a))
 
-        holder = []
-        trgl_vertices = self.centroid_coords[self.all_triangle_vertices]
-        for item in trgl_vertices[:, ]:
-            holder.append(area(item))
-        return np.array(holder)
+        vertex_array = np.array(list(self.triangles))
+        vertex_coords = self.centroid_coords[vertex_array]
+        areas = [area(tri_coords)
+                 for tri_coords in vertex_coords[:, ]]
+        areas_df = pd.DataFrame(dict(triangles=self.triangles,
+                                     areas=areas))
+        areas_df = areas_df[['triangles', 'areas']]
+        areas_df.index.name = 'idx'
+        return areas_df
 
     def create_volumes_dataframe(self):
         """Compile the volume changes of each tetrahedron.
@@ -866,6 +873,9 @@ class DataManager(object):
         else:
             pm = PathManager(path_or_pm)
         return pm
+
+    def __getattr__(self, item):
+        return self.map.lookup_df[item]
 
 
 if __name__ == '__main__':
