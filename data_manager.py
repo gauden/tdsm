@@ -819,7 +819,25 @@ class DataManager(object):
         df['volume_strain'] = vol_strain
         df.index.name = 'idx'
         df = df.sort('tetras')
+        df['norm_volume_strain'] = self._get_norm_volume_strains(df)
         return df
+
+    def _get_norm_volume_strains(self, df):
+        def norm_vol_strain(tetra):
+            tri_surfaces = self.map.find_group(needle=tetra,
+                                               source_col='tetras',
+                                               target_col='triangles')
+            tetra_group = self.map.find_group(needle=tri_surfaces,
+                                              source_col='triangles',
+                                              target_col='tetras')
+            selector = df.tetras.isin(tetra_group)
+            group_volumes = df[selector]
+            norm_vol = group_volumes.Before / group_volumes.Before.sum()
+            norm_strains = group_volumes.volume_strain * norm_vol
+            return norm_strains.sum()
+
+        norm_volume_strains = df.tetras.apply(norm_vol_strain)
+        return norm_volume_strains
 
     def tetrahedron_centroids(self, sheet):
         coords = self.array(sheet)[self.simplices]
