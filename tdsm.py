@@ -56,9 +56,15 @@ def _extract_hilights(hilite):
 @click.option('--seed', default=1234,
               help='Set the seed for random number generator in plots '
                    'where random data points are being plotted.')
+@click.option('--wireframe', is_flag=True,
+              help='Draw the wireframe between arrows in quiver '
+                   'plots.')
+@click.option('--anim', is_flag=True,
+              help='Create an animated GIF of the plot.')
 @click.argument('source')
 def analyze(plot, neighbour, hilite, source,
-            quiver, dim, masking, scale, seed):
+            quiver, dim, masking, scale, seed,
+            wireframe, anim):
     """Read in coordinates from spreadsheet at SOURCE and
     conduct numerical and visual analysis."""
 
@@ -70,7 +76,7 @@ def analyze(plot, neighbour, hilite, source,
         viz = Plot(dm=dm, sheet=plot,
                    neighbour=neighbour, highlights=highlights,
                    quiver=quiver, masking=masking, scale=scale,
-                   seed=seed)
+                   seed=seed, wireframe=wireframe, anim=anim)
         viz.show()
     click.echo('\nReference paths for project: {}\n'.format(dm.pm))
 

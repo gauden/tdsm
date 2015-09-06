@@ -22,10 +22,11 @@ class Plot(object):
     def __init__(self, dm, sheet, title='',
                  neighbour='', highlights=[],
                  quiver=False, masking=None, scale=1.0,
-                 seed=1234):
+                 seed=1234, wireframe=True, anim=False):
         assert type(dm) == DataManager
         self.dm = dm
         self.sheet = sheet
+        self.anim = anim
 
         np.random.seed(seed)
 
@@ -36,7 +37,7 @@ class Plot(object):
         self.fig, self.ax = self._set_up_fig(title)
 
         if quiver:
-            self.add_quiver(masking=masking, scale=scale)
+            self.add_quiver(masking=masking, scale=scale, wireframe=wireframe)
 
         # if neighbour == '':
         #     self.fig, self.ax = self.create_fig(quiver=quiver)
@@ -180,7 +181,7 @@ class Plot(object):
         self.ax.set_ylim(mean_y - max_range, mean_y + max_range)
         self.ax.set_zlim(mean_z - max_range, mean_z + max_range)
 
-        if anim:
+        if self.anim:
             self.create_anim('test.gif')
 
     def create_anim(self, fn='test.gif'):
