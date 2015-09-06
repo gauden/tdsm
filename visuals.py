@@ -117,7 +117,9 @@ class Plot(object):
                    after=np.array([]),
                    components=np.array([]),
                    scale=1,
-                   masking=None):
+                   masking=None,
+                   wireframe=True,
+                   anim=False):
         # TODO: modify the CLI to allow parameters to be passed to the Quiver function
         if after.size != 0 and components.size != 0: 
             # print('Using After and Components')
@@ -159,7 +161,16 @@ class Plot(object):
             xa, ya, za, ua, va, wa = arrow
             dist = np.linalg.norm(after[idx] - before[idx])
             self.ax.quiver(xa, ya, za, ua, va, wa,
-                           length=dist*scale, lw=2)
+                           length=dist*scale, lw=2, color='steelblue')
+
+        if wireframe:
+            for tri in self.dm.all_triangle_vertices:
+                coords = self.dm.array('After')[np.array(tri)]
+                x_tri = coords[:, 0]
+                y_tri = coords[:, 1]
+                z_tri = coords[:, 2]
+                self.ax.plot_wireframe(x_tri, y_tri, z_tri,
+                                       color='indianred', alpha=0.6)
 
         max_range = np.array([x.max()-x.min(), y.max()-y.min(), z.max()-z.min()]).max() / 2.0
         mean_x = x.mean()
@@ -168,7 +179,9 @@ class Plot(object):
         self.ax.set_xlim(mean_x - max_range, mean_x + max_range)
         self.ax.set_ylim(mean_y - max_range, mean_y + max_range)
         self.ax.set_zlim(mean_z - max_range, mean_z + max_range)
-        self.create_anim('test.gif')
+
+        if anim:
+            self.create_anim('test.gif')
 
     def create_anim(self, fn='test.gif'):
         print('Producing animation frames...')
@@ -212,12 +225,20 @@ class Plot(object):
         click.echo('Plotting completed.\n')
 
 if __name__ == '__main__':
-    dm = DataManager('/Users/gauden/Desktop/neural/XY10degRotation.xlsx',
+    dm = DataManager('../neural_data/MockPoints_09.xlsx',
                      dim='512, 1024, 20')
     sheet = 'Before'
     highlights = [7, 8, 9]
 
-    plot = Plot(dm, sheet)
-    # plot.add_quiver(masking=100)
-    # plot.show()
-    
+    # plot = Plot(dm, sheet)
+    for tri in dm.triangles:
+        print(tri)
+        print(tri[0])
+        print(type(tri),type(tri[0]) )
+        coords = dm.array('Before')[np.array(tri)]
+        print(coords)
+        print(coords[:, 0])
+        print(coords[:, 1])
+        print(coords[:, 2])
+        print()
+    # print(dm.array('Before')[dm.all_triangle_vertices][:, 0])

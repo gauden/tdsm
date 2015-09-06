@@ -4,6 +4,7 @@ from __future__ import (absolute_import, print_function,
                         division, unicode_literals)
 
 import os
+import cPickle as pickle
 from os.path import expanduser, join
 from itertools import combinations
 import json
@@ -69,6 +70,7 @@ class PathManager(object):
         output_dir = os.path.join(self.settings['home'],
                                   filename + '_output')
         self.settings['output'] = self._get_or_create_dir(output_dir)
+        self.settings['cache'] = self.make_path('.cache')
 
         # Create the absolute path to the results spreadsheet
         tmp_target = os.path.basename(self.settings['source'])
@@ -170,7 +172,7 @@ class PathManager(object):
 
     def __str__(self):
         output = ''
-        for k in ['home', 'source', 'output', 'target', 'config']:
+        for k in ['home', 'source', 'output', 'target', 'config', 'cache']:
             row = '\n{key}: {value}'.format(key=k.upper(),
                                             value=self.settings[k])
             output += row
@@ -209,9 +211,10 @@ class LookupManager(object):
     The table is a Pandas dataFrame with easy accessor functions.
     """
 
-    def __init__(self, delaunay):
+    def __init__(self, delaunay, pm):
         assert type(delaunay) == Delaunay
 
+        self.pm = pm
         self.delaunay = delaunay
         self.lookup_df = self.make_lookup_df()
 
@@ -339,6 +342,10 @@ class LookupManager(object):
         return target_df
 
     def make_lookup_df(self):
+        df = self._load_from_cache('Mapping')
+        if isinstance(df, pd.DataFrame):
+            return df
+
         tetras = self.sort_each_row(self.delaunay.simplices)
         lookup_df = pd.DataFrame({'tetras': tetras})
 
@@ -356,6 +363,16 @@ class LookupManager(object):
 
     def __str__(self):
         return str(self.lookup_df.head())
+
+    def _load_from_cache(self, pkl_name):
+        try:  # try and load from cache
+            fn = '{}.pkl'.format(pkl_name)
+            path = os.path.join(self.pm.settings['cache'], fn)
+            df = pickle.load(open(path, 'rb'))
+            print(pkl_name, 'loaded')
+            return df
+        except:  # no cache found, return empty DataFrame
+            return None
 
 
 class DataManager(object):
@@ -392,7 +409,7 @@ class DataManager(object):
         worksheet. All analyses are calculated as the transformation of 
         these tetrahedra."""
 
-        self.map = LookupManager(self.delaunay)
+        self.map = LookupManager(self.delaunay, self.pm)
         """Defines a lookup table and methods for relating and searching
         tetras, triangles, edges, vertices.
         """
@@ -456,6 +473,9 @@ class DataManager(object):
         for sheet in self.sheets:
             save_df(self.panel[sheet], sheet)
 
+        self.panel.to_pickle(os.path.join(self.pm.settings['cache'],
+                                          '{}.pkl'.format('Panel')))
+
         dataframes_to_save = [
             # Save the mapping from tetras->triangles->edges->vertices
             (self.map.lookup_df, 'Mapping'),
@@ -485,10 +505,16 @@ class DataManager(object):
 
         for df, sheet_name in dataframes_to_save:
             save_df(df, sheet_name)
+            df.to_pickle(os.path.join(self.pm.settings['cache'],
+                                      '{}.pkl'.format(sheet_name)))
 
         writer.save()
 
     def _get_shear(self, lengths_df):
+        df = self._load_from_cache('Shear')
+        if isinstance(df, pd.DataFrame):
+            return df
+
         df = lengths_df  # just to keep it short
 
         holder = pd.DataFrame()
@@ -543,6 +569,10 @@ class DataManager(object):
               independent of the assumption that they are called 
               'Before' and 'After'
         """
+        loaded_df = self._load_from_cache('Strain')
+        if isinstance(loaded_df, pd.DataFrame):
+            return loaded_df
+
         strains_df = pd.DataFrame()
         tri_verts = [str(tuple(tri)) for tri in self.all_triangle_vertices]
         strains_df['triangles'] = tri_verts
@@ -605,6 +635,10 @@ class DataManager(object):
         return norm_strains_df
 
     def _get_xyz_lengths(self):
+        df = self._load_from_cache('Lengths')
+        if isinstance(df, pd.DataFrame):
+            return df
+
         tri_verts = [str(tuple(tri)) for tri in self.all_triangle_vertices]
         cols = ['x_centroid_{}', 'y_centroid_{}', 'z_centroid_{}',
                 'x_max_{}', 'y_max_{}', 'z_max_{}',
@@ -685,6 +719,10 @@ class DataManager(object):
         3. `length_{sheet}`: for each sheet, record the Euclidean distance
                              between the two vertices that make up the edge.
         """
+        df = self._load_from_cache('Edges')
+        if isinstance(df, pd.DataFrame):
+            return df
+
         edges = self.map.get_unique('edges')
 
         df = pd.DataFrame(edges)
@@ -725,11 +763,23 @@ class DataManager(object):
         return a[ui]
 
     def _get_vertices_of_all_triangles(self):
+        def str_to_array(s):
+            lyst = [int(n) for n in s[1:-1].split(', ')]
+            return np.array(lyst)
+
         trgls = self.map.get_unique('triangles')
-        array = np.array(list(trgls))
+        if type(trgls[0]) in (unicode, str):
+            trgls = [str_to_array(tri) for tri in trgls]
+        else:
+            trgls = [np.array(tri) for tri in trgls]
+        array = np.array(trgls)
         return array
 
     def create_areas_dataframe(self):
+        df = self._load_from_cache('Areas')
+        if isinstance(df, pd.DataFrame):
+            return df
+
         # build DataFrame
         areas_df = pd.DataFrame([],
                                 columns=['triangles', 'areas',
@@ -801,6 +851,11 @@ class DataManager(object):
         - 'origin' implies adjusting by point closest to the origin
         - 'mean' adjusts for the mean position of all coordinates
         """
+        pkl_name = 'Origin' if by == 'origin' else 'Mean'
+        df = self._load_from_cache('Displacement_{}'.format(pkl_name))
+        if isinstance(df, pd.DataFrame):
+            return df
+
         displace = {}
 
         orig_coords = self.array('Before')
@@ -865,6 +920,9 @@ class DataManager(object):
               independent of the assumption that they are called 
               'Before' and 'After'
         """
+        df = self._load_from_cache('Volumes')
+        if isinstance(df, pd.DataFrame):
+            return df
 
         def tetrahedron_volume(a, b, c, d):
             """Given coordinates of vertices, return volume of a tetrahedron.
@@ -917,12 +975,15 @@ class DataManager(object):
     def get_panel(self, path):
         xlsx = pd.ExcelFile(path)
         sheets = xlsx.sheet_names
-        panel = pd.Panel({sheet: xlsx.parse(sheet,
-                                            parse_cols='A:D',
-                                            index_col=0)
-                          for sheet in sheets})
-        panel.axes[1].name = 'centroid'
-        self._run_panel_checks(panel)
+
+        panel = self._load_from_cache('Panel')
+        if not isinstance(panel, pd.Panel):
+            panel = pd.Panel({sheet: xlsx.parse(sheet,
+                                                parse_cols='A:D',
+                                                index_col=0)
+                              for sheet in sheets})
+            panel.axes[1].name = 'centroid'
+            self._run_panel_checks(panel)
         return sheets, panel
 
     def _run_panel_checks(self, panel):
@@ -966,6 +1027,16 @@ class DataManager(object):
         else:
             pm = PathManager(path_or_pm)
         return pm
+
+    def _load_from_cache(self, pkl_name):
+        try:  # try and load from cache
+            fn = '{}.pkl'.format(pkl_name)
+            path = os.path.join(self.pm.settings['cache'], fn)
+            df_or_panel = pickle.load(open(path, 'rb'))
+            print(pkl_name, 'loaded')
+            return df_or_panel
+        except:  # no cache found, return empty DataFrame
+            return None
 
     def __getattr__(self, item):
         return self.map.lookup_df[item]

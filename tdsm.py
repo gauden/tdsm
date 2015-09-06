@@ -61,8 +61,10 @@ def analyze(plot, neighbour, hilite, source,
             quiver, dim, masking, scale, seed):
     """Read in coordinates from spreadsheet at SOURCE and
     conduct numerical and visual analysis."""
+
     dm = DataManager(source, dim)
-    dm.save()
+    dm.save()  # save as a series of Excel worksheets
+
     if plot in dm.sheets:
         highlights = _extract_hilights(hilite) if hilite else ''
         viz = Plot(dm=dm, sheet=plot,
