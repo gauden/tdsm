@@ -407,9 +407,12 @@ class DataManager(object):
         """Store all the triangles in the base triangulation 
         in a numpy array."""
 
-        self.displace_df = self.create_displacement_dataframe()
+        self.displace_df_orig = self.create_displacement_df(by='origin')
+        self.displace_df_mean = self.create_displacement_df(by='mean')
         """DataFrame of x, y, x displacement (After-Before) around
-        the mean position of all centroids in each sheet."""
+        the mean position of all centroids in each sheet or by
+        coordinates of the point closest to the origin in the 'Before'
+        input worksheet."""
 
         self.edges_df = self.get_edge_lengths()
         """DataFrame of edges with idx, vertices, coords,
@@ -458,7 +461,8 @@ class DataManager(object):
             (self.map.lookup_df, 'Mapping'),
 
             # Save the displacement of each centred centroid
-            (self.displace_df, 'Displacement'),
+            (self.displace_df_orig, 'Displacement_Origin'),
+            (self.displace_df_mean, 'Displacement_Mean'),
 
             # Save the attributes in each edge of all triangles
             (self.edges_df, 'Edges'),
@@ -790,21 +794,41 @@ class DataManager(object):
         norm_strain = areas_df.triangles.apply(norm_euclid_strain)
         return norm_strain
 
-    def create_displacement_dataframe(self):
+    def create_displacement_df(self, by='origin'):
+        """
+        Calculate displacements either by 'origin' or by 'mean' where:
+
+        - 'origin' implies adjusting by point closest to the origin
+        - 'mean' adjusts for the mean position of all coordinates
+        """
         displace = {}
+
+        orig_coords = self.array('Before')
+        origin_index = self._find_point_closest_to_origin(orig_coords)
+
         for sheet in self.sheets:
             vals = self.array(sheet)
-            means = vals.mean(axis=0)
-            centred = vals - means
+
+            if by == 'origin':
+                centred = vals - vals[origin_index]
+            elif by == 'mean':
+                means = vals.mean(axis=0)
+                centred = vals - means
+            else:
+                msg = ("Can only calculate displacement "
+                       "relative to 'origin' or 'mean'")
+                raise ValueError(msg)
 
             displace[sheet] = centred
 
             df_name = 'df_{}'.format(sheet)
-            cols = ['{}_{}'.format(axis, sheet) for axis in ['x', 'y', 'z']]
+            cols = ['{}_{}'.format(axis, sheet)
+                    for axis in ['x', 'y', 'z']]
 
             displace[df_name] = pd.DataFrame(vals, columns=cols)
             centred_df = pd.DataFrame(centred, columns=cols)
-            displace[df_name] = displace[df_name].join(centred_df, rsuffix='_centred')
+            displace[df_name] = displace[df_name].join(centred_df,
+                                                       rsuffix='_centred')
 
         displace_df = displace['df_Before'].join(displace['df_After'])
 
@@ -816,6 +840,16 @@ class DataManager(object):
 
         displace_df.index = self.panel.Before.index
         return displace_df
+
+    def _find_point_closest_to_origin(self, coords):
+        def euclid_dist(a,b):
+            return np.linalg.norm(a - b)
+
+        origin = np.zeros_like(coords)
+        distances = np.apply_along_axis(euclid_dist, 1, coords, origin)
+        # find the index of the minimum value of distances
+        index = np.argmin(distances)
+        return index
 
     def create_volumes_dataframe(self):
         """Compile the volume changes of each tetrahedron.
