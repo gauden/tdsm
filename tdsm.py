@@ -77,7 +77,7 @@ def analyze(plot, neighbour, hilite, source,
     dm = DataManager(source, dim)
     dm.save()  # save as a series of Excel worksheets
 
-    if plot in dm.sheets:
+    if quiver or wireframe:
         highlights = _extract_hilights(hilite) if hilite else ''
         viz = Plot(dm=dm, sheet=plot,
                    neighbour=neighbour, highlights=highlights,

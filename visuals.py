@@ -30,7 +30,7 @@ class Plot(object):
                  seed=1234, wireframe=True, anim=False):
         assert type(dm) == DataManager
         self.dm = dm
-        self.sheet = sheet
+        self.sheet = sheet if sheet else 'Before'
         self.anim = anim
 
         np.random.seed(seed)
