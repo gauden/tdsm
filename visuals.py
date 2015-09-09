@@ -44,8 +44,13 @@ class Plot(object):
         if quiver:
             self.add_quiver(masking=masking,
                             scale=scale,
-                            wireframe=wireframe,
                             arrow_data=quiver_data)
+
+        if wireframe:
+            self.add_wireframe()
+
+        if self.anim:
+            self.create_anim('test.gif')
 
         # if neighbour == '':
         #     self.fig, self.ax = self.create_fig(quiver=quiver)
@@ -127,7 +132,6 @@ class Plot(object):
                    components=np.array([]),
                    scale=1,
                    masking=None,
-                   wireframe=True,
                    arrow_data='orig'):
         # TODO: modify the CLI to allow parameters to be passed to the Quiver function
         if after.size != 0 and components.size != 0: 
@@ -173,15 +177,6 @@ class Plot(object):
             self.ax.quiver(xa, ya, za, ua, va, wa,
                            length=dist*scale, lw=2, color=CLR_ARROWS)
 
-        if wireframe:
-            for tri in self.dm.all_triangle_vertices:
-                coords = self.dm.array('After')[np.array(tri)]
-                x_tri = coords[:, 0]
-                y_tri = coords[:, 1]
-                z_tri = coords[:, 2]
-                self.ax.plot_wireframe(x_tri, y_tri, z_tri,
-                                       color=CLR_WIREFRAME, alpha=0.3)
-
         max_range = np.array([x.max()-x.min(), y.max()-y.min(), z.max()-z.min()]).max() / 2.0
         mean_x = x.mean()
         mean_y = y.mean()
@@ -190,8 +185,14 @@ class Plot(object):
         self.ax.set_ylim(mean_y - max_range, mean_y + max_range)
         self.ax.set_zlim(mean_z - max_range, mean_z + max_range)
 
-        if self.anim:
-            self.create_anim('test.gif')
+    def add_wireframe(self):
+        for tri in self.dm.all_triangle_vertices:
+            coords = self.dm.array(self.sheet)[np.array(tri)]
+            x_tri = coords[:, 0]
+            y_tri = coords[:, 1]
+            z_tri = coords[:, 2]
+            self.ax.plot_wireframe(x_tri, y_tri, z_tri,
+                                   color=CLR_WIREFRAME, alpha=0.3)
 
     def _choose_quiver_data(self, dataset='orig'):
         if dataset in ['orig', 'means']:
@@ -202,9 +203,9 @@ class Plot(object):
             disp_vals = df[['x_displacement',
                             'y_displacement',
                             'z_displacement']].values
-            components = np.column_stack([disp_vals[:,0] * self.dm.dim.x,
-                                          disp_vals[:,1] * self.dm.dim.y,
-                                          disp_vals[:,2] * self.dm.dim.z])
+            components = np.column_stack([disp_vals[:,0],
+                                          disp_vals[:,1],
+                                          disp_vals[:,2]])
         else:  # use 'strains' instead
             after = self.dm.lengths_df[['x_centroid_After',
                                         'y_centroid_After',
