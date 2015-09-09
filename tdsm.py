@@ -47,6 +47,12 @@ def _extract_hilights(hilite):
               help='Flags whether a quiver layer is overlaid on the plot. '
                    'If `--quiver` is not set, centroids are marked by '
                    'circles.')
+@click.option('--quiver_data', default='orig',
+              help='Choose which dataset to use for arrows in quiver. '
+                   'If "orig" is set, plot displacement relative to '
+                   'the centroid closest to the origin. If "means", then '
+                   'plot mean displacement. If "strains", then '
+                   'plot normalised strains for each triangle.')
 @click.option('--masking', default=None, type=int,
               help='Only used on quiver plots. Specifies the number '
                    'of arrows to be drawn.')
@@ -63,7 +69,7 @@ def _extract_hilights(hilite):
               help='Create an animated GIF of the plot.')
 @click.argument('source')
 def analyze(plot, neighbour, hilite, source,
-            quiver, dim, masking, scale, seed,
+            quiver, quiver_data, dim, masking, scale, seed,
             wireframe, anim):
     """Read in coordinates from spreadsheet at SOURCE and
     conduct numerical and visual analysis."""
@@ -75,7 +81,8 @@ def analyze(plot, neighbour, hilite, source,
         highlights = _extract_hilights(hilite) if hilite else ''
         viz = Plot(dm=dm, sheet=plot,
                    neighbour=neighbour, highlights=highlights,
-                   quiver=quiver, masking=masking, scale=scale,
+                   quiver=quiver, quiver_data=quiver_data,
+                   masking=masking, scale=scale,
                    seed=seed, wireframe=wireframe, anim=anim)
         viz.show()
     click.echo('\nReference paths for project: {}\n'.format(dm.pm))

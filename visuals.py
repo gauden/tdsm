@@ -17,11 +17,16 @@ import click
 from wand.image import Image
 from data_manager import PathManager, DataManager
 
+
+CLR_WIREFRAME = '#d9544d'  # xkcd pale red
+CLR_ARROWS = '#3b5b92'  # xkcd denim blue
+
+
 class Plot(object):
 
     def __init__(self, dm, sheet, title='',
                  neighbour='', highlights=[],
-                 quiver=False, masking=None, scale=1.0,
+                 quiver=False, quiver_data='orig', masking=None, scale=1.0,
                  seed=1234, wireframe=True, anim=False):
         assert type(dm) == DataManager
         self.dm = dm
@@ -37,7 +42,10 @@ class Plot(object):
         self.fig, self.ax = self._set_up_fig(title)
 
         if quiver:
-            self.add_quiver(masking=masking, scale=scale, wireframe=wireframe)
+            self.add_quiver(masking=masking,
+                            scale=scale,
+                            wireframe=wireframe,
+                            arrow_data=quiver_data)
 
         # if neighbour == '':
         #     self.fig, self.ax = self.create_fig(quiver=quiver)
@@ -120,7 +128,7 @@ class Plot(object):
                    scale=1,
                    masking=None,
                    wireframe=True,
-                   anim=False):
+                   arrow_data='orig'):
         # TODO: modify the CLI to allow parameters to be passed to the Quiver function
         if after.size != 0 and components.size != 0: 
             # print('Using After and Components')
@@ -133,16 +141,17 @@ class Plot(object):
             components = after - before
         else:
             # print('Not enough coordinates submitted. Using defaults')
-            after = self.dm.lengths_df[['x_centroid_After',
-                                        'y_centroid_After',
-                                        'z_centroid_After']].values
-            norm_strains = self.dm.strains_df[['norm_x_strain',
-                                               'norm_y_strain',
-                                               'norm_z_strain']].values
-            components = np.column_stack([norm_strains[:,0] * self.dm.dim.x,
-                                          norm_strains[:,1] * self.dm.dim.y,
-                                          norm_strains[:,2] * self.dm.dim.z])
-            before = after - components
+            # after = self.dm.lengths_df[['x_centroid_After',
+            #                             'y_centroid_After',
+            #                             'z_centroid_After']].values
+            # norm_strains = self.dm.strains_df[['norm_x_strain',
+            #                                    'norm_y_strain',
+            #                                    'norm_z_strain']].values
+            # components = np.column_stack([norm_strains[:,0] * self.dm.dim.x,
+            #                               norm_strains[:,1] * self.dm.dim.y,
+            #                               norm_strains[:,2] * self.dm.dim.z])
+            # before = after - components
+            before, after, components = self._choose_quiver_data(arrow_data)
 
         if masking:
             index_array = np.arange(len(after))
@@ -162,7 +171,7 @@ class Plot(object):
             xa, ya, za, ua, va, wa = arrow
             dist = np.linalg.norm(after[idx] - before[idx])
             self.ax.quiver(xa, ya, za, ua, va, wa,
-                           length=dist*scale, lw=2, color='steelblue')
+                           length=dist*scale, lw=2, color=CLR_ARROWS)
 
         if wireframe:
             for tri in self.dm.all_triangle_vertices:
@@ -171,7 +180,7 @@ class Plot(object):
                 y_tri = coords[:, 1]
                 z_tri = coords[:, 2]
                 self.ax.plot_wireframe(x_tri, y_tri, z_tri,
-                                       color='indianred', alpha=0.6)
+                                       color=CLR_WIREFRAME, alpha=0.3)
 
         max_range = np.array([x.max()-x.min(), y.max()-y.min(), z.max()-z.min()]).max() / 2.0
         mean_x = x.mean()
@@ -183,6 +192,32 @@ class Plot(object):
 
         if self.anim:
             self.create_anim('test.gif')
+
+    def _choose_quiver_data(self, dataset='orig'):
+        if dataset in ['orig', 'means']:
+            df = (self.dm.displace_df_orig
+                  if dataset == 'orig'
+                  else self.dm.displace_df_mean)
+            after = df[['x_After', 'y_After', 'z_After']].values
+            disp_vals = df[['x_displacement',
+                            'y_displacement',
+                            'z_displacement']].values
+            components = np.column_stack([disp_vals[:,0] * self.dm.dim.x,
+                                          disp_vals[:,1] * self.dm.dim.y,
+                                          disp_vals[:,2] * self.dm.dim.z])
+        else:  # use 'strains' instead
+            after = self.dm.lengths_df[['x_centroid_After',
+                                        'y_centroid_After',
+                                        'z_centroid_After']].values
+            norm_strains = self.dm.strains_df[['norm_x_strain',
+                                               'norm_y_strain',
+                                               'norm_z_strain']].values
+            components = np.column_stack([norm_strains[:,0] * self.dm.dim.x,
+                                          norm_strains[:,1] * self.dm.dim.y,
+                                          norm_strains[:,2] * self.dm.dim.z])
+
+        before = after - components
+        return before, after, components
 
     def create_anim(self, fn='test.gif'):
         print('Producing animation frames...')
