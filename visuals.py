@@ -47,7 +47,7 @@ class Plot(object):
                             arrow_data=quiver_data)
 
         if wireframe:
-            self.add_wireframe()
+            self.add_wireframe(quiver_data)
 
         if self.anim:
             self.create_anim()
@@ -135,26 +135,12 @@ class Plot(object):
                    arrow_data='orig'):
         # TODO: modify the CLI to allow parameters to be passed to the Quiver function
         if after.size != 0 and components.size != 0: 
-            # print('Using After and Components')
             before = after - components
         elif components.size != 0 and before.size != 0: 
-            # print('Using Before and Components')
             after = before + components
         elif after.size != 0 and before.size != 0: 
-            # print('Using Before and Components')
             components = after - before
         else:
-            # print('Not enough coordinates submitted. Using defaults')
-            # after = self.dm.lengths_df[['x_centroid_After',
-            #                             'y_centroid_After',
-            #                             'z_centroid_After']].values
-            # norm_strains = self.dm.strains_df[['norm_x_strain',
-            #                                    'norm_y_strain',
-            #                                    'norm_z_strain']].values
-            # components = np.column_stack([norm_strains[:,0] * self.dm.dim.x,
-            #                               norm_strains[:,1] * self.dm.dim.y,
-            #                               norm_strains[:,2] * self.dm.dim.z])
-            # before = after - components
             before, after, components = self._choose_quiver_data(arrow_data)
 
         if masking:
@@ -185,9 +171,15 @@ class Plot(object):
         self.ax.set_ylim(mean_y - max_range, mean_y + max_range)
         self.ax.set_zlim(mean_z - max_range, mean_z + max_range)
 
-    def add_wireframe(self):
+    def add_wireframe(self, quiver_data=None):
+        if quiver_data == 'orig':
+            before, after, _ = self._choose_quiver_data('orig')
+            coord_ary = before if self.sheet == 'Before' else after
+        else:
+            coord_ary = self.dm.array(self.sheet)
+
         for tri in self.dm.all_triangle_vertices:
-            coords = self.dm.array(self.sheet)[np.array(tri)]
+            coords = coord_ary[np.array(tri)]
             x_tri = coords[:, 0]
             y_tri = coords[:, 1]
             z_tri = coords[:, 2]
