@@ -14,6 +14,7 @@ from mpl_toolkits.mplot3d import Axes3D
 import numpy as np 
 
 import click
+import time
 from wand.image import Image
 from data_manager import PathManager, DataManager
 
@@ -27,7 +28,8 @@ class Plot(object):
     def __init__(self, dm, sheet, title='',
                  neighbour='', highlights=[],
                  quiver=False, quiver_data='orig', masking=None, scale=1.0,
-                 seed=1234, wireframe=True, anim=False):
+                 seed=1234, wireframe=True, anim=False,
+                 anim_fn=''):
         assert type(dm) == DataManager
         self.dm = dm
         self.sheet = sheet if sheet else 'Before'
@@ -50,7 +52,7 @@ class Plot(object):
             self.add_wireframe()
 
         if self.anim:
-            self.create_anim('test.gif')
+            self.create_anim(anim_fn)
 
         # if neighbour == '':
         #     self.fig, self.ax = self.create_fig(quiver=quiver)
@@ -220,8 +222,12 @@ class Plot(object):
         before = after - components
         return before, after, components
 
-    def create_anim(self, fn='test.gif'):
-        print('Producing animation frames...')
+    def create_anim(self, fn=''):
+        if not fn:
+            source_file = self.dm.pm.filename
+            epoch = int(time.time())
+            fn = '{}_{}.gif'.format(source_file, epoch)
+        click.echo('Producing animation frames...')
         directory = os.path.splitext(fn)[0]
         cache = self.dm.pm.make_path('tmp', directory)
         self.ax.dist = 8
@@ -229,11 +235,11 @@ class Plot(object):
             frame = str(idx).zfill(3)
             self.ax.view_init(elev=elev, azim=90.)
             plt.savefig(os.path.join(cache, 'frame_{}.jpg'.format(frame)))
-            print('Saved frame {}'.format(idx))
+            click.echo('Saved frame {}'.format(idx))
             # # self.ax.view_init(elev=0., azim=90.)
         img_dir = self.dm.pm.make_path('img')
         target_fn = os.path.join(img_dir, fn)
-        print('Frames saved to {}'.format(cache))
+        click.echo('Frames saved to {}'.format(cache))
         self._stitch_frames(cache, target_fn)
 
     def _stitch_frames(self, source_dir, target_fn):

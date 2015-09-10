@@ -67,6 +67,7 @@ class PathManager(object):
             self.settings['home'] = self._set_home(dirname)
 
         filename = os.path.basename(self.settings['source'])[:-5]
+        self.settings['filename'] = filename
         output_dir = os.path.join(self.settings['home'],
                                   filename + '_output')
         self.settings['output'] = self._get_or_create_dir(output_dir)
@@ -172,7 +173,10 @@ class PathManager(object):
 
     def __str__(self):
         output = ''
-        for k in ['home', 'source', 'output', 'target', 'config', 'cache']:
+        keys = ['filename', 'home', 'source',
+                'output', 'target', 'config',
+                'cache']
+        for k in keys:
             row = '\n{key}: {value}'.format(key=k.upper(),
                                             value=self.settings[k])
             output += row
