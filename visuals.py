@@ -14,7 +14,6 @@ from mpl_toolkits.mplot3d import Axes3D
 import numpy as np 
 
 import click
-import time
 from wand.image import Image
 from data_manager import PathManager, DataManager
 
@@ -28,8 +27,7 @@ class Plot(object):
     def __init__(self, dm, sheet, title='',
                  neighbour='', highlights=[],
                  quiver=False, quiver_data='orig', masking=None, scale=1.0,
-                 seed=1234, wireframe=True, anim=False,
-                 anim_fn=''):
+                 seed=1234, wireframe=True, anim=''):
         assert type(dm) == DataManager
         self.dm = dm
         self.sheet = sheet if sheet else 'Before'
@@ -52,7 +50,7 @@ class Plot(object):
             self.add_wireframe()
 
         if self.anim:
-            self.create_anim(anim_fn)
+            self.create_anim()
 
         # if neighbour == '':
         #     self.fig, self.ax = self.create_fig(quiver=quiver)
@@ -222,12 +220,11 @@ class Plot(object):
         before = after - components
         return before, after, components
 
-    def create_anim(self, fn=''):
-        if not fn:
-            source_file = self.dm.pm.filename
-            epoch = int(time.time())
-            fn = '{}_{}.gif'.format(source_file, epoch)
-        click.echo('Producing animation frames...')
+    def create_anim(self):
+        fn = self.anim
+        fn = fn if fn.endswith('.gif') else '{}.gif'.format(fn)
+
+        click.echo('Producing animation frames for {}...'.format(fn))
         directory = os.path.splitext(fn)[0]
         cache = self.dm.pm.make_path('tmp', directory)
         self.ax.dist = 8

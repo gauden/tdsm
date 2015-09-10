@@ -65,8 +65,8 @@ def _extract_hilights(hilite):
 @click.option('--wireframe', is_flag=True,
               help='Draw the wireframe between arrows in quiver '
                    'plots.')
-@click.option('--anim', is_flag=True,
-              help='Create an animated GIF of the plot.')
+@click.option('--anim', default='',
+              help='Set filename for animated GIF of the plot.')
 @click.argument('source')
 def analyze(plot, neighbour, hilite, source,
             quiver, quiver_data, dim, masking, scale, seed,
