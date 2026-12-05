@@ -16,10 +16,12 @@ The method is described in SI Appendix sections 2 and 3 of that paper.
 
 ## Status of this repository
 
-Version 1.1 is a port of the published code to current Python. It computes
-the same values as the published version; nothing about the method has
-changed.
+Version 2.0 runs on current Python and corrects two measures: area strain and
+volume strain. All other values are the same as in the published version. See
+[Changes from the published version](#changes-from-the-published-version).
 
+- The tag `v1.1.0` marks a port to current Python that computes exactly the
+  same values as the published version.
 - The tag `published-pnas-2017` marks the published version (Python 2.7). In
   that commit `LICENSE`, `data_manager.py`, `tdsm.py`, `visuals.py` and
   `termui.py` are byte-identical to Datasets S1–S5 of the paper.
@@ -28,13 +30,18 @@ changed.
 - `prototypes/` holds exploratory notebooks from development. They are not part
   of the published code and have not been ported.
 
-### How the port is checked
+### How the results are checked
 
 The published code was run under Python 2.7 (numpy 1.9, scipy 0.16, pandas
 0.16) on the synthetic workbooks in `tests/fixtures/`, and its output tables
-were saved in `tests/golden/`. The test suite requires the port to reproduce
-every value in those tables. `tests/golden/legacy/make_golden.sh` regenerates
-them with Docker.
+were saved in `tests/golden/`. The test suite requires every value in those
+tables to be reproduced, with two exceptions: the published "area strain"
+values are compared with the `mean_edge_strain` columns, and the published
+volume strain is compared with the absolute value of the current one.
+`tests/golden/legacy/make_golden.sh` regenerates the tables with Docker.
+
+The corrected area and volume strains are checked against values worked out
+by hand for a uniform stretch, a rotation and a cube doubling in size.
 
 Plots are checked only for running without error. Matplotlib's 3D drawing has
 changed since 2015, so images are not pixel-identical to the originals.
@@ -103,7 +110,7 @@ For an input `points.xlsx`, everything is written beside it in
 
 - `data/points_results.xlsx` — the results workbook
 - `img/` — animated GIFs, with the individual frames (PNG) under `tmp/`
-- `.cache/` — pickled intermediate tables (see Limitations)
+- `.cache-v2/` — pickled intermediate tables (see Limitations)
 
 The results workbook contains copies of the input sheets and these sheets:
 
@@ -113,8 +120,8 @@ The results workbook contains copies of the input sheets and these sheets:
 | `Shear` | triangle | xy, zy, zx shear from the same bounding boxes, raw and normalised |
 | `Lengths` | triangle | Centroid and bounding-box extents in each sheet |
 | `Edges` | edge | Length before and after, and edge strain |
-| `Areas` | triangle | Area before, `mean_area_strain`, `norm_area_strain` |
-| `Volumes` | tetrahedron | Volume before and after, volume strain, raw and normalised |
+| `Areas` | triangle | Area before and after; `area_strain` and `mean_edge_strain`, each raw and normalised (`norm_…`) |
+| `Volumes` | tetrahedron | Volume before and after; signed volume strain, raw and normalised |
 | `Displacement_Origin`, `Displacement_Mean` | cell | Displacement after centring on the point nearest the origin, or on the mean position |
 | `Mapping` | | Lookup table linking tetrahedra, triangles, edges and vertices |
 
@@ -127,28 +134,52 @@ The results workbook contains copies of the input sheets and these sheets:
   each triangle's bounding box.
 - **Shear.** The change in arctan(width / height) of the bounding box, in
   radians, for each pair of axes.
+- **Area strain.** (after area − before area) / before area for each
+  triangle, as defined in the paper's SI.
+- **Mean edge strain.** The mean of the length strains of a triangle's three
+  edges. Versions 1.x reported this as "area strain"; see
+  [Changes from the published version](#changes-from-the-published-version).
+- **Volume strain.** (after volume − before volume) / before volume for each
+  tetrahedron. Negative values mean the tetrahedron has shrunk.
 - **Normalisation.** Each triangle's value is replaced by a weighted average
   over itself and the triangles that share an edge with it. Normal strains are
-  weighted by length in that direction; shear and area strain are weighted by
-  triangle area. Volume strain is averaged over face-sharing tetrahedra,
-  weighted by volume.
+  weighted by length in that direction; shear, area strain and mean edge
+  strain are weighted by triangle area before deformation. Volume strain is
+  averaged over face-sharing tetrahedra, weighted by volume before
+  deformation.
 - **Displacement.** After − before for each cell, once both sheets have been
   centred.
 
+## Changes from the published version
+
+Version 2.0 changes two results. To reproduce the published numbers exactly,
+use version 1.1.0 (Python 3) or the tag `published-pnas-2017` (Python 2.7).
+
+- **Area strain is now the change in triangle area.** In the published code
+  the columns `mean_area_strain` and `norm_area_strain` held the mean strain of
+  a triangle's three edges, not the area strain defined in the paper's SI, and
+  the area after deformation was not computed. Those values are still
+  reported, unchanged, as `mean_edge_strain` and `norm_mean_edge_strain`.
+  `area_strain` and `norm_area_strain` now follow the SI definition. Both
+  measures are unaffected by rotation, but they differ in size: for a small
+  stretch in the plane of a triangle, area strain is about twice the mean
+  edge strain.
+- **Volume strain is signed.** The published code stored its absolute value,
+  so expansion and compression could not be told apart. Normalised volume
+  strain is now an average of signed values, so it differs from the published
+  value wherever neighbouring tetrahedra change in opposite directions.
+- The before-area column of the `Areas` sheet is named `Before` (was `areas`),
+  matching the `Volumes` sheet.
+
 ## Limitations to be aware of
 
-- **The "area strain" columns hold mean edge-length strain.** The paper's SI
-  defines area strain as (after area − before area) / before area. In this
-  code, `mean_area_strain` is the mean of the strains of a triangle's three
-  edges, and `norm_area_strain` is its neighbour-weighted average. The triangle
-  area after deformation is not computed. Both quantities are unaffected by
-  rotation, but they differ in magnitude.
 - **Results are cached and the cache is never invalidated.** If
-  `points_output/.cache/` exists, tables are loaded from it, including the
+  `points_output/.cache-v2/` exists, tables are loaded from it, including the
   input data. After changing the input workbook, delete that folder before
   running again.
-- **Volume strain is unsigned.** It is stored as an absolute value, so
-  expansion and compression are not distinguished.
+- **Volumes are unsigned.** A tetrahedron that turns inside out between
+  `Before` and `After` is not detected; its volume strain is calculated from
+  the two absolute volumes.
 - **Bounding-box strains and shear depend on orientation.** A rotation of the
   tissue changes them even when no deformation has occurred.
 - **Sheet names are fixed** as `Before` and `After`.

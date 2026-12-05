@@ -15,6 +15,11 @@ import pandas as pd
 from scipy.spatial import Delaunay
 import click
 
+# Tables are cached under this name inside the output folder. The name changes
+# whenever the content of a cached table changes, so that tables written by an
+# earlier version are not picked up.
+CACHE_DIR = '.cache-v2'
+
 
 def as_tuples(shapes):
     """Normalise one shape, or a collection of shapes, to a set of tuples.
@@ -94,7 +99,7 @@ class PathManager(object):
         output_dir = os.path.join(self.settings['home'],
                                   filename + '_output')
         self.settings['output'] = self._get_or_create_dir(output_dir)
-        self.settings['cache'] = self.make_path('.cache')
+        self.settings['cache'] = self.make_path(CACHE_DIR)
 
         # Create the absolute path to the results spreadsheet
         tmp_target = os.path.basename(self.settings['source'])
@@ -434,8 +439,8 @@ class DataManager(object):
         and Euclidean distances"""
 
         self.areas_df = self.create_areas_dataframe()
-        """DataFrame of area of each triangle and of Euclidean
-        strain as an average of the three edges of each triangle"""
+        """DataFrame of the area of each triangle before and after,
+        its area strain, and the mean strain of its three edges"""
 
         self.lengths_df = self._get_xyz_lengths()
         """DataFrame of centroids of triangles and dimensions
@@ -530,7 +535,7 @@ class DataManager(object):
             shear = aft - bfr
             holder['{}_{}_shear'.format(u, v)] = shear
 
-        holder['area'] = self.areas_df.areas.values
+        holder['area'] = self.areas_df.Before.values
         holder = self._get_normalized_shear(holder)
         return holder
 
@@ -773,6 +778,20 @@ class DataManager(object):
         return array
 
     def create_areas_dataframe(self):
+        """Compile the area changes of each triangle.
+
+        Columns:
+
+        - ``triangles``: the vertices of each triangle
+        - ``Before``, ``After``: the area of the triangle in each sheet
+        - ``area_strain``: (After - Before) / Before
+        - ``norm_area_strain``: ``area_strain`` averaged over the triangle
+          and those sharing an edge with it, weighted by ``Before`` area
+        - ``mean_edge_strain``: the mean strain of the triangle's three
+          edges (called ``mean_area_strain`` in versions 1.x)
+        - ``norm_mean_edge_strain``: ``mean_edge_strain`` averaged in the
+          same way (called ``norm_area_strain`` in versions 1.x)
+        """
         df = self._load_from_cache('Areas')
         if isinstance(df, pd.DataFrame):
             return df
@@ -781,32 +800,31 @@ class DataManager(object):
         areas_df = pd.DataFrame({'triangles': self.triangles})
         areas_df.index.name = 'idx'
 
-        areas_df['areas'] = self._get_area_of_triangles()
+        for sheet in self.sheets:
+            areas_df[sheet] = self._get_area_of_triangles(sheet)
 
-        # add column of mean strains
-        mean_strains = self._get_mean_area_strain(areas_df)
-        areas_df['mean_area_strain'] = mean_strains
+        areas_df['area_strain'] = ((areas_df.After - areas_df.Before)
+                                   / areas_df.Before)
+        areas_df['mean_edge_strain'] = self._get_mean_edge_strain(areas_df)
 
-        # add column of normalised strains
-        norm_strains = self._get_norm_area_strain(areas_df)
-        areas_df['norm_area_strain'] = norm_strains
-        return areas_df
+        # add columns of normalised strains
+        norm_strains = self._get_norm_area_strains(
+            areas_df, ['area_strain', 'mean_edge_strain'])
+        areas_df['norm_area_strain'] = norm_strains['area_strain']
+        areas_df['norm_mean_edge_strain'] = norm_strains['mean_edge_strain']
 
-    def _get_area_of_triangles(self):
-        def area(vertices):
-            """Given three vertex coordinates as numpy arrays,
-            return the area of a triangle."""
-            a, b, c = vertices
-            return 0.5 * norm(np.cross(b - a, c - a))
+        return areas_df[['triangles'] + self.sheets +
+                        ['area_strain', 'norm_area_strain',
+                         'mean_edge_strain', 'norm_mean_edge_strain']]
 
-        # calculate area of each triangle
+    def _get_area_of_triangles(self, sheet):
+        """Return the area of each triangle in the named sheet."""
         vertex_array = np.array(list(self.triangles))
-        vertex_coords = self.centroid_coords[vertex_array]
-        areas = [area(tri_coords)
-                 for tri_coords in vertex_coords[:, ]]
-        return areas
+        coords = self.array(sheet)[vertex_array]
+        a, b, c = coords[:, 0], coords[:, 1], coords[:, 2]
+        return 0.5 * norm(np.cross(b - a, c - a), axis=1)
 
-    def _get_mean_area_strain(self, areas_df):
+    def _get_mean_edge_strain(self, areas_df):
         def mean_strain(tri):
             edge_grp = self.map.find_group(needle=tri,
                                            source_col='triangles',
@@ -815,25 +833,24 @@ class DataManager(object):
             strains = self.edges_df[selector].euclidean_strain
             return strains.mean()
 
-        mean_area_strain = areas_df.triangles.apply(mean_strain)
-        return mean_area_strain
+        return areas_df.triangles.apply(mean_strain)
 
-    def _get_norm_area_strain(self, areas_df):
-        def norm_area_strain(tri):
+    def _get_norm_area_strains(self, areas_df, columns):
+        """Average each of `columns` over edge-sharing triangles,
+        weighted by area before deformation."""
+        def norm_strains(tri):
             edge_group = self.map.find_group(needle=tri,
-                                           source_col='triangles',
-                                           target_col='edges')
+                                             source_col='triangles',
+                                             target_col='edges')
             tri_group = self.map.find_group(needle=edge_group,
-                                          source_col='edges',
-                                          target_col='triangles')
+                                            source_col='edges',
+                                            target_col='triangles')
             selector = isin_tuples(areas_df.triangles, as_tuples(tri_group))
             group_areas = areas_df[selector]
-            norm_area = group_areas.areas / group_areas.areas.sum()
-            norm_e_strain = group_areas.mean_area_strain * norm_area
-            return norm_e_strain.sum()
+            norm_area = group_areas.Before / group_areas.Before.sum()
+            return group_areas[columns].mul(norm_area, axis=0).sum()
 
-        norm_strain = areas_df.triangles.apply(norm_area_strain)
-        return norm_strain
+        return areas_df.triangles.apply(norm_strains)
 
     def create_displacement_df(self, by='origin'):
         """
@@ -902,6 +919,11 @@ class DataManager(object):
                           the first frame.
         2. A column each of the volume of each tetrahedron for each of the 
                           worksheets in the dataset.
+        3. 'volume_strain': (After - Before) / Before, negative where the
+                          tetrahedron has shrunk.
+        4. 'norm_volume_strain': 'volume_strain' averaged over the
+                          tetrahedron and those sharing a face with it,
+                          weighted by volume before deformation.
 
         TODO: Make this robust to having more than two worksheets and 
               independent of the assumption that they are called 
@@ -929,7 +951,7 @@ class DataManager(object):
             results[sheet] = vols
         df = pd.DataFrame(results,
                           columns=['tetras'] + self.sheets)
-        vol_strain = abs(df.After - df.Before) / df.Before
+        vol_strain = (df.After - df.Before) / df.Before
         df['volume_strain'] = vol_strain
         df.index.name = 'idx'
         df = df.sort_values('tetras')

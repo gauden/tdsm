@@ -1,5 +1,22 @@
 # Changelog
 
+## 2.0.0
+
+Two results change. Everything else is identical to 1.1.0.
+
+- **Area strain** is now (after area − before area) / before area, as defined
+  in the paper's SI. The `Areas` sheet gains `After`, and `area_strain` and
+  `norm_area_strain` hold the new measure.
+- The measure that 1.x reported as area strain, the mean strain of a
+  triangle's three edges, is kept unchanged under the names
+  `mean_edge_strain` and `norm_mean_edge_strain`.
+- **Volume strain is signed**: negative where a tetrahedron has shrunk.
+  Normalised volume strain averages the signed values.
+- The before-area column of the `Areas` sheet is renamed from `areas` to
+  `Before`.
+- The cache folder is now `.cache-v2`, so tables cached by 1.x are not
+  reused. Old `.cache` folders can be deleted.
+
 ## 1.1.0
 
 Port of the published code to Python 3.14 and pandas 3. Computed values are
