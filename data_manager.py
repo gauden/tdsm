@@ -1,5 +1,8 @@
 # -*- coding: utf-8 -*-
 
+# Copyright (c) Gauden Galea  <gaudenmails@gmail.com>.
+# Distributed under the terms of the Modified BSD License.
+
 from __future__ import (absolute_import, print_function,
                         division, unicode_literals)
 
@@ -481,18 +484,17 @@ class DataManager(object):
                                           '{}.pkl'.format('Panel')))
 
         dataframes_to_save = [
-            # Save the mapping from tetras->triangles->edges->vertices
-            (self.map.lookup_df, 'Mapping'),
+               # Save the in x, y, z strains for each triangle
+            (self.strains_df, 'Strain'),
 
-            # Save the displacement of each centred centroid
-            (self.displace_df_orig, 'Displacement_Origin'),
-            (self.displace_df_mean, 'Displacement_Mean'),
-
-            # Save the attributes in each edge of all triangles
-            (self.edges_df, 'Edges'),
+            # Save the After-Before shear for each triangle
+            (self.shear_df, 'Shear'),
 
             # Save the in x, y, z max dimension for each triangle
             (self.lengths_df, 'Lengths'),
+
+            # Save the attributes in each edge of all triangles
+            (self.edges_df, 'Edges'),
 
             # Save the list of areas for each triangle
             (self.areas_df, 'Areas'),
@@ -500,12 +502,14 @@ class DataManager(object):
             # Save the list of volumes for each tetrahedron
             (self.volumes_df, 'Volumes'),
 
-            # Save the After-Before shear for each triangle
-            (self.shear_df, 'Shear'),
+            # Save the displacement of each centred centroid
+            (self.displace_df_orig, 'Displacement_Origin'),
+            (self.displace_df_mean, 'Displacement_Mean'),
 
-            # Save the in x, y, z strains for each triangle
-            (self.strains_df, 'Strain'),
-            ]
+            # Save the mapping from tetras->triangles->edges->vertices
+            (self.map.lookup_df, 'Mapping'),
+
+             ]
 
         for df, sheet_name in dataframes_to_save:
             save_df(df, sheet_name)
@@ -787,8 +791,8 @@ class DataManager(object):
         # build DataFrame
         areas_df = pd.DataFrame([],
                                 columns=['triangles', 'areas',
-                                         'mean_euclid_strain',
-                                         'norm_euclid_strain'])
+                                         'mean_area_strain',
+                                         'norm_area_strain'])
 
         areas_df['triangles'] = self.triangles
         areas_df.reset_index(drop=True, inplace=True)
@@ -797,12 +801,12 @@ class DataManager(object):
         areas_df['areas'] = self._get_area_of_triangles()
 
         # add column of mean strains
-        mean_strains = self._get_mean_euclid_strain(areas_df)
-        areas_df['mean_euclid_strain'] = mean_strains
+        mean_strains = self._get_mean_area_strain(areas_df)
+        areas_df['mean_area_strain'] = mean_strains
 
         # add column of normalised strains
-        norm_strains = self._get_norm_euclid_strain(areas_df)
-        areas_df['norm_euclid_strain'] = norm_strains
+        norm_strains = self._get_norm_area_strain(areas_df)
+        areas_df['norm_area_strain'] = norm_strains
         return areas_df
 
     def _get_area_of_triangles(self):
@@ -819,7 +823,7 @@ class DataManager(object):
                  for tri_coords in vertex_coords[:, ]]
         return areas
 
-    def _get_mean_euclid_strain(self, areas_df):
+    def _get_mean_area_strain(self, areas_df):
         def mean_strain(tri):
             edge_grp = self.map.find_group(needle=tri,
                                            source_col='triangles',
@@ -828,11 +832,11 @@ class DataManager(object):
             strains = self.edges_df[selector].euclidean_strain
             return strains.mean()
 
-        mean_euclid_strain = areas_df.triangles.apply(mean_strain)
-        return mean_euclid_strain
+        mean_area_strain = areas_df.triangles.apply(mean_strain)
+        return mean_area_strain
 
-    def _get_norm_euclid_strain(self, areas_df):
-        def norm_euclid_strain(tri):
+    def _get_norm_area_strain(self, areas_df):
+        def norm_area_strain(tri):
             edge_group = self.map.find_group(needle=tri,
                                            source_col='triangles',
                                            target_col='edges')
@@ -842,10 +846,10 @@ class DataManager(object):
             selector = areas_df.triangles.isin(tri_group)
             group_areas = areas_df[selector]
             norm_area = group_areas.areas / group_areas.areas.sum()
-            norm_e_strain = group_areas.mean_euclid_strain * norm_area
+            norm_e_strain = group_areas.mean_area_strain * norm_area
             return norm_e_strain.sum()
 
-        norm_strain = areas_df.triangles.apply(norm_euclid_strain)
+        norm_strain = areas_df.triangles.apply(norm_area_strain)
         return norm_strain
 
     def create_displacement_df(self, by='origin'):

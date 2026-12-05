@@ -1,8 +1,11 @@
 #! /usr/bin/env python
 # -*- coding: utf-8 -*-
 
+# Copyright (c) Gauden Galea  <gaudenmails@gmail.com>.
+# Distributed under the terms of the Modified BSD License.
+
 from __future__ import (absolute_import, print_function,
-                        division, unicode_literals)
+                        division)
 
 import click
 
@@ -73,7 +76,7 @@ def analyze(plot, neighbour, hilite, source,
             wireframe, anim):
     """Read in coordinates from spreadsheet at SOURCE and
     conduct numerical and visual analysis."""
-
+	
     dm = DataManager(source, dim)
     dm.save()  # save as a series of Excel worksheets
 

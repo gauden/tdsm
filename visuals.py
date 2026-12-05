@@ -1,5 +1,8 @@
 # -*- coding: utf-8 -*-
 
+# Copyright (c) Gauden Galea  <gaudenmails@gmail.com>.
+# Distributed under the terms of the Modified BSD License.
+
 from __future__ import (absolute_import, print_function,
                         division, unicode_literals)
 
@@ -18,8 +21,8 @@ from wand.image import Image
 from data_manager import PathManager, DataManager
 
 
-CLR_WIREFRAME = '#d9544d'  # xkcd pale red
-CLR_ARROWS = '#3b5b92'  # xkcd denim blue
+CLR_WIREFRAME = '#020202'  # xkcd pale red D9544D or black 020202
+CLR_ARROWS = '#3b5b92'  # xkcd denim blue 5a68ae or light blue 05f9ff
 
 
 class Plot(object):
@@ -27,7 +30,7 @@ class Plot(object):
     def __init__(self, dm, sheet, title='',
                  neighbour='', highlights=[],
                  quiver=False, quiver_data='orig', masking=None, scale=1.0,
-                 seed=1234, wireframe=True, anim=''):
+                 seed=8989, wireframe=True, anim=''):
         assert type(dm) == DataManager
         self.dm = dm
         self.sheet = sheet if sheet else 'Before'
@@ -223,7 +226,7 @@ class Plot(object):
         for idx, elev in enumerate(range(-180, 180, 10)):
             frame = str(idx).zfill(3)
             self.ax.view_init(elev=elev, azim=90.)
-            plt.savefig(os.path.join(cache, 'frame_{}.jpg'.format(frame)))
+            plt.savefig(os.path.join(cache, 'frame_{}.svg'.format(frame)))
             click.echo('Saved frame {}'.format(idx))
             # # self.ax.view_init(elev=0., azim=90.)
         img_dir = self.dm.pm.make_path('img')
@@ -233,7 +236,7 @@ class Plot(object):
 
     def _stitch_frames(self, source_dir, target_fn):
         """Collate the Frames into an Animated GIF."""
-        images = glob.glob(os.path.join(source_dir, '*.jpg'))
+        images = glob.glob(os.path.join(source_dir, '*.svg'))
         with Image(filename=images[0]) as img:
             for the_file in images[1:]:
                 try:
@@ -245,7 +248,7 @@ class Plot(object):
         # self._clear_cache(source_dir)
 
     def _clear_cache(self, cache):
-        images = glob.glob(os.path.join(cache, '*.jpg'))
+        images = glob.glob(os.path.join(cache, '*.svg'))
         for img in images:
             os.remove(img)
 
