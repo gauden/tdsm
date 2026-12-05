@@ -146,8 +146,8 @@ arrows, and to download the results workbook.
 - An internet connection is needed to load the page.
 - Animated GIFs are not available here; use the terminal app or `tdsm run`.
 
-The page is published to GitHub Pages by `.github/workflows/pages.yml` each
-time a version tag is pushed. To run it on your own machine:
+The page is published to GitHub Pages by `.github/workflows/pages.yml` on
+each push to `master`. To run it on your own machine:
 
 ```bash
 uv run python web/build.py

@@ -2,11 +2,12 @@ name: Publish web app
 
 # Builds the browser app and publishes it to GitHub Pages.
 # One-time setup: in the repository settings, under Pages, set the source to
-# "GitHub Actions".
+# "GitHub Actions". The Pages environment accepts deployments from the
+# default branch only, so this runs on pushes to master, not on tags.
 
 on:
   push:
-    tags: ["v*"]
+    branches: [master]
   workflow_dispatch:
 
 permissions:

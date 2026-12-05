@@ -8,6 +8,8 @@ Documentation only.
   with the full reference; the README gives a BibTeX entry, and
   `CITATION.cff` is added.
 - The README states who wrote the published and the updated versions.
+- The browser app is published on each push to `master`; GitHub Pages does
+  not accept deployments from tags.
 
 ## 2.3.0
 
@@ -18,7 +20,7 @@ A browser app. No computed value changes.
   table, turn an interactive 3D plot of the mesh and arrows, and download
   the results workbook. Nothing is uploaded; there is no server.
 - `web/build.py` assembles the site, and `.github/workflows/pages.yml`
-  publishes it to GitHub Pages when a version tag is pushed.
+  publishes it to GitHub Pages.
 - `tdsm.web` provides what the page shows as plain data (a Plotly figure,
   HTML tables, the results workbook as bytes).
 - Plot settings and geometry moved to `tdsm.geometry`, which does not need
