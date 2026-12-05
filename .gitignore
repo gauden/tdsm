@@ -107,3 +107,9 @@ $RECYCLE.BIN/
 
 # Reference copy of the PNAS supplementary files (not redistributed here)
 supplementary_data/
+
+# Local environment and analysis outputs
+.venv/
+*_output/
+.pytest_cache/
+.ruff_cache/

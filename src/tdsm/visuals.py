@@ -3,22 +3,17 @@
 # Copyright (c) Gauden Galea  <gaudenmails@gmail.com>.
 # Distributed under the terms of the Modified BSD License.
 
-from __future__ import (absolute_import, print_function,
-                        division, unicode_literals)
-
 import os
 import glob
-import random
 
 import matplotlib.pyplot as plt
-import pylab
-from mpl_toolkits.mplot3d import Axes3D
+from mpl_toolkits.mplot3d.art3d import Line3DCollection
 
-import numpy as np 
+import numpy as np
 
 import click
-from wand.image import Image
-from data_manager import PathManager, DataManager
+from PIL import Image
+from tdsm.data_manager import DataManager
 
 
 CLR_WIREFRAME = '#020202'  # xkcd pale red D9544D or black 020202
@@ -160,11 +155,11 @@ class Plot(object):
         v = components[:,1]
         w = components[:,2]
 
-        for idx, arrow in enumerate(zip(x, y, z, u, v, w)):
-            xa, ya, za, ua, va, wa = arrow
-            dist = np.linalg.norm(after[idx] - before[idx])
-            self.ax.quiver(xa, ya, za, ua, va, wa,
-                           length=dist*scale, lw=2, color=CLR_ARROWS)
+        # Each arrow has its tip on the 'after' position and a length of
+        # `scale` times the distance moved (pivot='tip' was the only
+        # behaviour of 3D quivers in the Matplotlib this was written for).
+        self.ax.quiver(x, y, z, u, v, w,
+                       length=scale, pivot='tip', lw=2, color=CLR_ARROWS)
 
         max_range = np.array([x.max()-x.min(), y.max()-y.min(), z.max()-z.min()]).max() / 2.0
         mean_x = x.mean()
@@ -181,13 +176,12 @@ class Plot(object):
         else:
             coord_ary = self.dm.array(self.sheet)
 
-        for tri in self.dm.all_triangle_vertices:
-            coords = coord_ary[np.array(tri)]
-            x_tri = coords[:, 0]
-            y_tri = coords[:, 1]
-            z_tri = coords[:, 2]
-            self.ax.plot_wireframe(x_tri, y_tri, z_tri,
-                                   color=CLR_WIREFRAME, alpha=0.3)
+        edges = self.dm.edges_df[['vertex_start', 'vertex_end']].to_numpy()
+        segments = coord_ary[edges]  # (n_edges, 2 ends, 3 coordinates)
+        self.ax.add_collection3d(
+            Line3DCollection(segments, colors=CLR_WIREFRAME, alpha=0.3))
+        self.ax.auto_scale_xyz(coord_ary[:, 0], coord_ary[:, 1],
+                               coord_ary[:, 2])
 
     def _choose_quiver_data(self, dataset='orig'):
         if dataset in ['orig', 'means']:
@@ -222,11 +216,12 @@ class Plot(object):
         click.echo('Producing animation frames for {}...'.format(fn))
         directory = os.path.splitext(fn)[0]
         cache = self.dm.pm.make_path('tmp', directory)
-        self.ax.dist = 8
+        self.ax.set_box_aspect(None, zoom=1.25)
         for idx, elev in enumerate(range(-180, 180, 10)):
             frame = str(idx).zfill(3)
             self.ax.view_init(elev=elev, azim=90.)
-            plt.savefig(os.path.join(cache, 'frame_{}.svg'.format(frame)))
+            self.fig.savefig(os.path.join(cache,
+                                          'frame_{}.png'.format(frame)))
             click.echo('Saved frame {}'.format(idx))
             # # self.ax.view_init(elev=0., azim=90.)
         img_dir = self.dm.pm.make_path('img')
@@ -236,19 +231,14 @@ class Plot(object):
 
     def _stitch_frames(self, source_dir, target_fn):
         """Collate the Frames into an Animated GIF."""
-        images = glob.glob(os.path.join(source_dir, '*.svg'))
-        with Image(filename=images[0]) as img:
-            for the_file in images[1:]:
-                try:
-                    with Image(filename=the_file) as new_frame:
-                        img.sequence.append(new_frame)
-                except Exception, e:
-                    print(e)
-            img.save(filename=target_fn)
+        images = sorted(glob.glob(os.path.join(source_dir, '*.png')))
+        frames = [Image.open(the_file).convert('RGB') for the_file in images]
+        frames[0].save(target_fn, save_all=True, append_images=frames[1:],
+                       duration=100, loop=0)
         # self._clear_cache(source_dir)
 
     def _clear_cache(self, cache):
-        images = glob.glob(os.path.join(cache, '*.svg'))
+        images = glob.glob(os.path.join(cache, '*.png'))
         for img in images:
             os.remove(img)
 
@@ -256,24 +246,5 @@ class Plot(object):
         message = ('\nPlot will be shown in a separate, interactive window.\n'
                    'Close that window to end this session.\n')
         click.echo(message)
-        pylab.show()
+        plt.show()
         click.echo('Plotting completed.\n')
-
-if __name__ == '__main__':
-    dm = DataManager('../neural_data/MockPoints_09.xlsx',
-                     dim='512, 1024, 20')
-    sheet = 'Before'
-    highlights = [7, 8, 9]
-
-    # plot = Plot(dm, sheet)
-    for tri in dm.triangles:
-        print(tri)
-        print(tri[0])
-        print(type(tri),type(tri[0]) )
-        coords = dm.array('Before')[np.array(tri)]
-        print(coords)
-        print(coords[:, 0])
-        print(coords[:, 1])
-        print(coords[:, 2])
-        print()
-    # print(dm.array('Before')[dm.all_triangle_vertices][:, 0])

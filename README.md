@@ -16,33 +16,46 @@ The method is described in SI Appendix sections 2 and 3 of that paper.
 
 ## Status of this repository
 
-This is an archive of the code as published. It is not maintained and has not
-been ported to current Python.
+Version 1.1 is a port of the published code to current Python. It computes
+the same values as the published version; nothing about the method has
+changed.
 
-- The tag `published-pnas-2017` marks the published version. In that commit
-  `LICENSE`, `data_manager.py`, `tdsm.py`, `visuals.py` and `termui.py` are
-  byte-identical to Datasets S1–S5 of the paper.
-- Earlier commits are the development history from August–September 2015.
+- The tag `published-pnas-2017` marks the published version (Python 2.7). In
+  that commit `LICENSE`, `data_manager.py`, `tdsm.py`, `visuals.py` and
+  `termui.py` are byte-identical to Datasets S1–S5 of the paper.
+- Commits before that tag are the development history from August–September
+  2015.
 - `prototypes/` holds exploratory notebooks from development. They are not part
-  of the published code.
+  of the published code and have not been ported.
 
-## Requirements
+### How the port is checked
 
-The code targets **Python 2.7** and the scientific Python stack of 2015–2016
-(it was developed with the Anaconda distribution). It does not run on Python 3
-or on current pandas.
+The published code was run under Python 2.7 (numpy 1.9, scipy 0.16, pandas
+0.16) on the synthetic workbooks in `tests/fixtures/`, and its output tables
+were saved in `tests/golden/`. The test suite requires the port to reproduce
+every value in those tables. `tests/golden/legacy/make_golden.sh` regenerates
+them with Docker.
 
-| Package | Used for | Note |
-|---|---|---|
-| numpy, scipy | Arrays, Delaunay triangulation | |
-| pandas | Data handling, Excel input and output | Needs a release older than 0.20: the code uses `Panel`, `.ix` and `DataFrame.sort` |
-| an Excel reader/writer for pandas | `.xlsx` files | e.g. xlrd and openpyxl or XlsxWriter |
-| matplotlib | 3D plots | |
-| click | Command-line interface | |
-| Wand, with ImageMagick | Animated GIFs (`--anim`) | Imported at start-up, so it must be installed even if `--anim` is not used |
+Plots are checked only for running without error. Matplotlib's 3D drawing has
+changed since 2015, so images are not pixel-identical to the originals.
 
-No pinned environment file survives from the time, so exact versions are not
-recorded.
+## Requirements and installation
+
+Python 3.14 or later. Dependencies (numpy, scipy, pandas 3, matplotlib,
+openpyxl, click, Pillow) are declared in `pyproject.toml` and pinned in
+`uv.lock`.
+
+With [uv](https://docs.astral.sh/uv/), from a clone of this repository:
+
+```bash
+uv sync
+```
+
+```bash
+uv run pytest
+```
+
+ImageMagick is no longer needed: animated GIFs are now written with Pillow.
 
 ## Input
 
@@ -60,14 +73,14 @@ ImageJ 3D Object Counter, and the image stacks were registered before export.
 ## Usage
 
 ```bash
-python tdsm.py path/to/points.xlsx --dim="512, 1024, 20"
+uv run tdsm path/to/points.xlsx --dim="512, 1024, 20"
 ```
 
 This runs the analysis and writes the results workbook. Adding `--quiver` or
 `--wireframe` also opens an interactive 3D plot.
 
 ```bash
-python tdsm.py path/to/points.xlsx --dim="512, 1024, 20" --wireframe --quiver --plot="Before" --masking=100 --scale=5 --quiver_data="means" --anim="BeforeMeans"
+uv run tdsm path/to/points.xlsx --dim="512, 1024, 20" --wireframe --quiver --plot="Before" --masking=100 --scale=5 --quiver_data="means" --anim="BeforeMeans"
 ```
 
 | Option | Default | Meaning |
@@ -89,7 +102,7 @@ For an input `points.xlsx`, everything is written beside it in
 `points_output/`:
 
 - `data/points_results.xlsx` — the results workbook
-- `img/` — animated GIFs, with the individual frames under `tmp/`
+- `img/` — animated GIFs, with the individual frames (PNG) under `tmp/`
 - `.cache/` — pickled intermediate tables (see Limitations)
 
 The results workbook contains copies of the input sheets and these sheets:
@@ -143,7 +156,8 @@ The results workbook contains copies of the input sheets and these sheets:
 - **`termui.py` is not used by TDSM.** It was among the published files, and
   is kept for that reason. It is a demonstration script for the Click library's
   terminal helpers.
-- **No test data or tests are included.**
+- **Only synthetic test data is included.** No workbook from the paper's
+  experiments is in the repository.
 
 ## Licence
 

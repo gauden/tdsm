@@ -4,13 +4,10 @@
 # Copyright (c) Gauden Galea  <gaudenmails@gmail.com>.
 # Distributed under the terms of the Modified BSD License.
 
-from __future__ import (absolute_import, print_function,
-                        division)
-
 import click
 
-from data_manager import PathManager, DataManager
-from visuals import Plot
+from tdsm.data_manager import DataManager
+from tdsm.visuals import Plot
 
 
 def _extract_hilights(hilite):
@@ -18,11 +15,11 @@ def _extract_hilights(hilite):
     lyst = []
     try:
         lyst = [int(s) for s in hilite]
-    except:
-        _ = ('\Invalid list submitted; "{}" is not a number.\n'
+    except ValueError:
+        _ = ('\nInvalid list submitted; "{}" is not a list of numbers.\n'
              'Only accepting a comma-separated list of integers.\n'
              'Turning highlights off.')
-        click.echo(_.format(s))
+        click.echo(_.format(', '.join(hilite)))
     return lyst
 
 @click.command()
@@ -76,7 +73,7 @@ def analyze(plot, neighbour, hilite, source,
             wireframe, anim):
     """Read in coordinates from spreadsheet at SOURCE and
     conduct numerical and visual analysis."""
-	
+
     dm = DataManager(source, dim)
     dm.save()  # save as a series of Excel worksheets
 

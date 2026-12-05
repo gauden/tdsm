@@ -3,11 +3,8 @@
 # Copyright (c) Gauden Galea  <gaudenmails@gmail.com>.
 # Distributed under the terms of the Modified BSD License.
 
-from __future__ import (absolute_import, print_function,
-                        division, unicode_literals)
-
 import os
-import cPickle as pickle
+import pickle
 from os.path import expanduser, join
 from itertools import combinations
 import json
@@ -17,6 +14,29 @@ from numpy.linalg import norm
 import pandas as pd
 from scipy.spatial import Delaunay
 import click
+
+
+def as_tuples(shapes):
+    """Normalise one shape, or a collection of shapes, to a set of tuples.
+
+    A shape is a sequence of vertex indices (a vertex, edge, triangle or
+    tetrahedron). Each is returned as a sorted tuple of plain ints so that
+    it can be compared with the values held in the look-up table.
+    """
+    shapes = list(shapes)
+    if shapes and not np.iterable(shapes[0]):
+        shapes = [shapes]  # a single shape was passed in
+    return {tuple(sorted(int(v) for v in shape)) for shape in shapes}
+
+
+def isin_tuples(series, tuples):
+    """Boolean mask of the rows of `series` whose tuple is in `tuples`."""
+    return series.map(set(tuples).__contains__).astype(bool)
+
+
+def tuple_str(shape):
+    """Text form of a shape, e.g. '(0, 10, 13)', as used in the outputs."""
+    return str(tuple(int(v) for v in shape))
 
 
 class PathManager(object):
@@ -97,7 +117,7 @@ class PathManager(object):
         try:
             if not os.path.isdir(path):
                 os.makedirs(path)
-        except IOError, e:
+        except IOError:
             error = 'Could not find or create path: {}'
             raise IOError(error.format(path))
         return path
@@ -135,7 +155,7 @@ class PathManager(object):
         if not os.path.exists(dir):
             try:
                 os.makedirs(dir)
-            except:
+            except Exception:
                 _ = ('Could not find or create '
                      'directory; check permissions: {}')
                 raise IOError(_.format(dir))
@@ -152,7 +172,7 @@ class PathManager(object):
         try:
             with open(config, 'r') as fh:
                 settings = json.load(fh)
-        except:
+        except Exception:
             # No settings file found, 
             # therefore save current settings
             self._save_config()
@@ -165,7 +185,7 @@ class PathManager(object):
         try:
             with open(config, 'w') as fh:
                 json.dump(self.settings, fh)
-        except:
+        except Exception:
             _ = 'Could not create config file: {}'
             raise IOError(_.format(config))
 
@@ -191,16 +211,16 @@ class Dimension(object):
         self.x, self.y, self.z = self._sanitize_dims(dim)
 
     def _sanitize_dims(self, dim):
-        assert type(dim) == unicode
+        assert type(dim) == str
         try:
             dims = [int(item.strip())
                     for item in dim.split(',')]
             return dims
-        except:
+        except Exception:
             msg = ('\nDIM value of "{}" is not a valid input. Should be '
                    'a comma-separated list of the form: "512, 1024, 20".\n')
             click.echo(msg.format(dim))
-            exit()
+            raise SystemExit(1)
 
     @property
     def max(self):
@@ -230,38 +250,14 @@ class LookupManager(object):
         Search for `needle` inside `self.lookup_df`, under `source_col`,
         returning all values under `target_col`.
         """
-        assert type(source_col) == unicode
-        assert type(target_col) == unicode
+        assert type(source_col) == str
+        assert type(target_col) == str
 
-        # ensure that `needle` is a tuple with with one `int` inside or
-        # a list of tuples but not a tuple of tuples
-        if type(needle) in [int, float]:
-            # `dirty_ndl` may be an `int` if it is just one vertex
-            needle = tuple(needle)
-        elif type(needle) == tuple and type(needle[0]) == tuple:
-            # if tuple of tuples convert to list of tuples
-            needle = [row for row in needle]
-
-        # at this stage, needle can be a list or array of tuples or just
-        # a single tuple; ensure that all inner tuples are sorted
-        if type(needle) in [list, np.ndarray]:
-            # ensure that all input rows of `dirty_ndl` are sorted
-            needle = self.sort_each_row(needle)
-        elif (type(needle) == tuple and
-                      type(needle[0]) != tuple):
-            # ensure that all vertices in a bare tuple are sorted
-            needle = tuple(np.sort(needle))
-
-        source_col_idx = self.lookup_df.columns.get_loc(source_col)
-        if type(needle[0]) == tuple:
-            # `needle` is a list or array of tuples, therefore look for
-            # any occurrence of each of its rows in the look-up table.
-            mask = self.lookup_df.ix[:, source_col_idx].isin(needle)
-            holder = self.lookup_df[mask]
-        else:
-            # `needle` is a bare tuple of vertices, look for it directly
-            mask = self.lookup_df.ix[:, source_col_idx] == needle
-            holder = self.lookup_df[mask]
+        # `needle` is either one shape (a tuple or 1-D array of vertex
+        # indices) or a collection of shapes (a list or array of tuples).
+        # Normalise it to a set of sorted tuples of plain ints.
+        mask = isin_tuples(self.lookup_df[source_col], as_tuples(needle))
+        holder = self.lookup_df[mask]
 
         if return_coords:
             # convert the indices of vertices to point coordinates
@@ -310,42 +306,35 @@ class LookupManager(object):
 
         rows = []
         for comb in combinations(ary, n):
-            sorted_comb = tuple(np.sort(comb))
+            sorted_comb = tuple(sorted(int(v) for v in comb))
             rows.append(sorted_comb)
         return rows
 
     def get_unique(self, col_name):
         """Given a column name, return a dataframe of unique values in it."""
         if col_name in self.lookup_df.columns:
-            col = self.lookup_df[col_name]
-            col.drop_duplicates(inplace=True)
+            col = self.lookup_df[col_name].drop_duplicates()
             col = col.reset_index(drop=True)
         else:
             # if unknown column name, simply return an empty Series
-            col = pd.Series()
+            col = pd.Series(dtype=object)
         return col
 
     def build_mapping(self, from_col, to_col, source):
-        assert type(from_col) == unicode
-        assert type(to_col) == unicode
+        assert type(from_col) == str
+        assert type(to_col) == str
         assert type(source) == pd.Series
 
-        items_per_comb = len(source[0]) - 1
-        holder_dict = {}
-        for row in source:
-            target = self.get_unique_combinations(row, items_per_comb)
-            holder_dict[row] = target
+        items_per_comb = len(source.iloc[0]) - 1
+        pairs = []
+        for row in source.drop_duplicates():
+            for target in self.get_unique_combinations(row, items_per_comb):
+                pairs.append((row, target))
 
-        mapping_df = pd.DataFrame.from_dict(holder_dict, orient='index')
-        mapping_df.index.name = from_col
-        mapping_df = mapping_df.reset_index()
-        target_df = pd.melt(mapping_df,
-                            id_vars=[from_col],
-                            value_vars=[
-                                col for col in mapping_df.columns
-                                if col != from_col],
-                            value_name=to_col)
-        target_df.drop('variable', axis=1, inplace=True)
+        target_df = pd.DataFrame({
+            from_col: pd.Series([p[0] for p in pairs], dtype=object),
+            to_col: pd.Series([p[1] for p in pairs], dtype=object),
+        })
         return target_df
 
     def make_lookup_df(self):
@@ -353,8 +342,9 @@ class LookupManager(object):
         if isinstance(df, pd.DataFrame):
             return df
 
-        tetras = self.sort_each_row(self.delaunay.simplices)
-        lookup_df = pd.DataFrame({'tetras': tetras})
+        tetras = [tuple(sorted(int(v) for v in tet))
+                  for tet in self.delaunay.simplices]
+        lookup_df = pd.DataFrame({'tetras': pd.Series(tetras, dtype=object)})
 
         maps = [('tetras', 'triangles'),
                 ('triangles', 'edges'),
@@ -364,7 +354,7 @@ class LookupManager(object):
             map_df = self.build_mapping(from_col,
                                         to_col,
                                         lookup_df[from_col])
-            lookup_df = lookup_df.merge(map_df)
+            lookup_df = lookup_df.merge(map_df, on=from_col)
 
         return lookup_df
 
@@ -375,10 +365,11 @@ class LookupManager(object):
         try:  # try and load from cache
             fn = '{}.pkl'.format(pkl_name)
             path = os.path.join(self.pm.settings['cache'], fn)
-            df = pickle.load(open(path, 'rb'))
+            with open(path, 'rb') as fh:
+                df = pickle.load(fh)
             print(pkl_name, 'loaded')
             return df
-        except:  # no cache found, return empty DataFrame
+        except Exception:  # no cache found
             return None
 
 
@@ -403,10 +394,10 @@ class DataManager(object):
         Mandatory parameter, program will exit if this is not provided."""
 
         self.sheets, self.panel = self.get_panel(self.pm.source)
-        """List of worksheets in the original spreadsheet, and 
-        Pandas panel of DataFrames, one per worksheet."""
+        """List of worksheets in the original spreadsheet, and
+        dict of DataFrames, one per worksheet."""
 
-        self.centroid_coords = self.panel[self.sheets[0]].values
+        self.centroid_coords = self.panel[self.sheets[0]].to_numpy()
         """Numpy array of vertex coordinates from first frame of the 
         dataset. This are the base coordinates of vertices used in the
         calculation of Delaunay. Only derived from the first worksheet."""
@@ -464,24 +455,20 @@ class DataManager(object):
     def save(self):
         # fn = '{}_results.xlsx'.format(self.pm.filename)
         path = self.pm.target
-        writer = pd.ExcelWriter(path)
 
         def tuple_to_str(df):
+            df = df.copy()
             for col in df.columns:
-                if df[col].dtype == 'O':
+                if df[col].dtype == object:
                     df[col] = df[col].apply(str)
             return df
 
-        def save_df(df, worksheet, xl_writer=writer):
-            df = tuple_to_str(df)
-            df.to_excel(xl_writer, worksheet)
+        def cache_path(name):
+            return os.path.join(self.pm.settings['cache'],
+                                '{}.pkl'.format(name))
 
-        # Save each sheet (a duplicate of the input data)
-        for sheet in self.sheets:
-            save_df(self.panel[sheet], sheet)
-
-        self.panel.to_pickle(os.path.join(self.pm.settings['cache'],
-                                          '{}.pkl'.format('Panel')))
+        with open(cache_path('Panel'), 'wb') as fh:
+            pickle.dump(self.panel, fh)
 
         dataframes_to_save = [
                # Save the in x, y, z strains for each triangle
@@ -511,12 +498,14 @@ class DataManager(object):
 
              ]
 
-        for df, sheet_name in dataframes_to_save:
-            save_df(df, sheet_name)
-            df.to_pickle(os.path.join(self.pm.settings['cache'],
-                                      '{}.pkl'.format(sheet_name)))
+        with pd.ExcelWriter(path) as writer:
+            # Save each sheet (a duplicate of the input data)
+            for sheet in self.sheets:
+                self.panel[sheet].to_excel(writer, sheet_name=sheet)
 
-        writer.save()
+            for df, sheet_name in dataframes_to_save:
+                tuple_to_str(df).to_excel(writer, sheet_name=sheet_name)
+                df.to_pickle(cache_path(sheet_name))
 
     def _get_shear(self, lengths_df):
         df = self._load_from_cache('Shear')
@@ -552,8 +541,8 @@ class DataManager(object):
         for idx in range(len(self.all_triangle_vertices)):
             record = {'idx': idx}
             nghbrs = self.find_triangle_neighbours(self.all_triangle_vertices[idx])
-            group_selector = shear_df.triangles.isin(nghbrs)
-            group_df = shear_df.ix[group_selector]
+            group_selector = isin_tuples(shear_df.triangles, as_tuples(nghbrs))
+            group_df = shear_df.loc[group_selector]
 
             group_area = group_df.area.sum()
             factors = group_df.area / group_area
@@ -565,7 +554,7 @@ class DataManager(object):
             norm_shear.append(record)
 
         norm_shear_df = pd.DataFrame(norm_shear)
-        norm_shear_df.set_index('idx', inplace=True)
+        norm_shear_df = norm_shear_df.set_index('idx')
         shear_df = pd.merge(shear_df, norm_shear_df,
                             left_index=True, right_index=True)
         return shear_df
@@ -582,7 +571,7 @@ class DataManager(object):
             return loaded_df
 
         strains_df = pd.DataFrame()
-        tri_verts = [str(tuple(tri)) for tri in self.all_triangle_vertices]
+        tri_verts = [tuple_str(tri) for tri in self.all_triangle_vertices]
         strains_df['triangles'] = tri_verts
 
         col_names = [col for col in df.columns if 'diff' in col]
@@ -621,9 +610,9 @@ class DataManager(object):
             triangle = self.all_triangle_vertices[idx]
             nghbrs = self.find_triangle_neighbours(triangle, by='edge')
 
-            group_list = [str(tuple(n)) for n in nghbrs]
+            group_list = [tuple_str(n) for n in nghbrs]
             group_selector = full_strains_df.triangles.isin(group_list)
-            group_df = full_strains_df.ix[group_selector]
+            group_df = full_strains_df.loc[group_selector]
 
             norm_strain = {'idx': idx}
             for dim in 'xyz':
@@ -635,11 +624,11 @@ class DataManager(object):
                 norm_strain[dim] = sum(group_df[diff_label] * factors)
             holder.append(norm_strain)
         norm_strains_df = pd.DataFrame(holder)
-        norm_strains_df.rename(columns={'x': 'norm_x_strain',
-                                        'y': 'norm_y_strain',
-                                        'z': 'norm_z_strain'},
-                               inplace=True)
-        norm_strains_df.set_index('idx', inplace=True)
+        norm_strains_df = norm_strains_df.rename(
+            columns={'x': 'norm_x_strain',
+                     'y': 'norm_y_strain',
+                     'z': 'norm_z_strain'})
+        norm_strains_df = norm_strains_df.set_index('idx')
         return norm_strains_df
 
     def _get_xyz_lengths(self):
@@ -647,7 +636,7 @@ class DataManager(object):
         if isinstance(df, pd.DataFrame):
             return df
 
-        tri_verts = [str(tuple(tri)) for tri in self.all_triangle_vertices]
+        tri_verts = [tuple_str(tri) for tri in self.all_triangle_vertices]
         cols = ['x_centroid_{}', 'y_centroid_{}', 'z_centroid_{}',
                 'x_max_{}', 'y_max_{}', 'z_max_{}',
                 'x_min_{}', 'y_min_{}', 'z_min_{}',
@@ -683,7 +672,7 @@ class DataManager(object):
 
     def array(self, sheet):
         """Access coordinates from each worksheet as a numpy array."""
-        return self.panel[sheet].values
+        return self.panel[sheet].to_numpy()
 
     def find_triangle_neighbours(self, triangle,
                                  by='edge', return_coords=False):
@@ -733,8 +722,8 @@ class DataManager(object):
 
         edges = self.map.get_unique('edges')
 
-        df = pd.DataFrame(edges)
-        df[['vertex_start', 'vertex_end']] = df.edges.apply(pd.Series)
+        df = pd.DataFrame({'edges': edges})
+        df[['vertex_start', 'vertex_end']] = np.array(edges.tolist())
         df = df[['vertex_start', 'vertex_end', 'edges']]
         df.index.name = 'idx'
         for sheet in self.sheets:
@@ -743,7 +732,7 @@ class DataManager(object):
                           left_index=True, right_index=True)
         df['euclidean_strain'] = ((df.euclid_After - df.euclid_Before)
                                   / df.euclid_Before)
-        df = df.sort(['vertex_start', 'vertex_end'])
+        df = df.sort_values(['vertex_start', 'vertex_end'])
         return df
 
     def _calc_euclidean_distances(self, sheet, edges_df):
@@ -776,7 +765,7 @@ class DataManager(object):
             return np.array(lyst)
 
         trgls = self.map.get_unique('triangles')
-        if type(trgls[0]) in (unicode, str):
+        if type(trgls[0]) is str:
             trgls = [str_to_array(tri) for tri in trgls]
         else:
             trgls = [np.array(tri) for tri in trgls]
@@ -789,13 +778,7 @@ class DataManager(object):
             return df
 
         # build DataFrame
-        areas_df = pd.DataFrame([],
-                                columns=['triangles', 'areas',
-                                         'mean_area_strain',
-                                         'norm_area_strain'])
-
-        areas_df['triangles'] = self.triangles
-        areas_df.reset_index(drop=True, inplace=True)
+        areas_df = pd.DataFrame({'triangles': self.triangles})
         areas_df.index.name = 'idx'
 
         areas_df['areas'] = self._get_area_of_triangles()
@@ -828,7 +811,7 @@ class DataManager(object):
             edge_grp = self.map.find_group(needle=tri,
                                            source_col='triangles',
                                            target_col='edges')
-            selector = self.edges_df.edges.isin(edge_grp)
+            selector = isin_tuples(self.edges_df.edges, as_tuples(edge_grp))
             strains = self.edges_df[selector].euclidean_strain
             return strains.mean()
 
@@ -843,7 +826,7 @@ class DataManager(object):
             tri_group = self.map.find_group(needle=edge_group,
                                           source_col='edges',
                                           target_col='triangles')
-            selector = areas_df.triangles.isin(tri_group)
+            selector = isin_tuples(areas_df.triangles, as_tuples(tri_group))
             group_areas = areas_df[selector]
             norm_area = group_areas.areas / group_areas.areas.sum()
             norm_e_strain = group_areas.mean_area_strain * norm_area
@@ -890,8 +873,8 @@ class DataManager(object):
 
             displace[df_name] = pd.DataFrame(vals, columns=cols)
             centred_df = pd.DataFrame(centred, columns=cols)
-            displace[df_name] = displace[df_name].join(centred_df,
-                                                       rsuffix='_centred')
+            displace[df_name] = displace[df_name].join(
+                centred_df.add_suffix('_centred'))
 
         displace_df = displace['df_Before'].join(displace['df_After'])
 
@@ -901,15 +884,11 @@ class DataManager(object):
             before = displace_df['{}_Before_centred'.format(axis)]
             displace_df[col] = after - before
 
-        displace_df.index = self.panel.Before.index
+        displace_df.index = self.panel['Before'].index
         return displace_df
 
     def _find_point_closest_to_origin(self, coords):
-        def euclid_dist(a,b):
-            return np.linalg.norm(a - b)
-
-        origin = np.zeros_like(coords)
-        distances = np.apply_along_axis(euclid_dist, 1, coords, origin)
+        distances = norm(coords, axis=1)
         # find the index of the minimum value of distances
         index = np.argmin(distances)
         return index
@@ -940,8 +919,9 @@ class DataManager(object):
                                    np.cross(b - d, c - d))) / 6
             return vol
 
-        results = {'tetras': [tuple(np.sort(tet))
-                              for tet in self.simplices]}
+        results = {'tetras': pd.Series(
+            [tuple(sorted(int(v) for v in tet)) for tet in self.simplices],
+            dtype=object)}
         for sheet in self.sheets:
             coords = self.array(sheet)[self.simplices]
             vols = tetrahedron_volume(coords[:, 0], coords[:, 1],
@@ -952,7 +932,7 @@ class DataManager(object):
         vol_strain = abs(df.After - df.Before) / df.Before
         df['volume_strain'] = vol_strain
         df.index.name = 'idx'
-        df = df.sort('tetras')
+        df = df.sort_values('tetras')
         df['norm_volume_strain'] = self._get_norm_volume_strains(df)
         return df
 
@@ -964,7 +944,7 @@ class DataManager(object):
             tetra_group = self.map.find_group(needle=tri_surfaces,
                                               source_col='triangles',
                                               target_col='tetras')
-            selector = df.tetras.isin(tetra_group)
+            selector = isin_tuples(df.tetras, as_tuples(tetra_group))
             group_volumes = df[selector]
             norm_vol = group_volumes.Before / group_volumes.Before.sum()
             norm_strains = group_volumes.volume_strain * norm_vol
@@ -981,16 +961,15 @@ class DataManager(object):
         return centroids
 
     def get_panel(self, path):
-        xlsx = pd.ExcelFile(path)
-        sheets = xlsx.sheet_names
+        with pd.ExcelFile(path) as xlsx:
+            sheets = list(xlsx.sheet_names)
 
         panel = self._load_from_cache('Panel')
-        if not isinstance(panel, pd.Panel):
-            panel = pd.Panel({sheet: xlsx.parse(sheet,
-                                                parse_cols='A:D',
-                                                index_col=0)
-                              for sheet in sheets})
-            panel.axes[1].name = 'centroid'
+        if not isinstance(panel, dict):
+            panel = pd.read_excel(path, sheet_name=sheets,
+                                  usecols='A:D', index_col=0)
+            for df in panel.values():
+                df.index.name = 'centroid'
             self._run_panel_checks(panel)
         return sheets, panel
 
@@ -1001,29 +980,30 @@ class DataManager(object):
         2. Check that all worksheets have three columns labelled x, y, z
         3. Check that all columns are numeric and can convert to float64 
         """
-        base_index = []
-        for frame, df in panel.iteritems():
-            # Check that there are no empty rows
-            # (in a Pandas Panel of DataFrames, any empty rows mean that 
-            # not all rows are equal in all worksheets)
+        base_index = None
+        for frame, df in panel.items():
+            # Check that there are no empty rows and that every worksheet
+            # lists the same points
+            if base_index is None:
+                base_index = df.index
             try:
                 assert not df.isnull().any().any()
-            except:
+                assert sorted(df.index) == sorted(base_index)
+            except Exception:
                 _ = 'Rows in frame "{}" differ from other frames.'
                 raise KeyError(_.format(frame))
 
             # Check that there are three columns 
             try:
                 assert sorted(list(df.columns)) == ['x', 'y', 'z']
-            except:
+            except Exception:
                 _ = 'Columns not labelled [x, y, z] in all frames.'
                 raise KeyError(_.format(frame))
 
             # Check that all columns are float64
             try:
-                for col in df.columns:
-                    df[col] = df[col].astype(float)
-            except:
+                panel[frame] = df.astype(float).reindex(base_index)
+            except Exception:
                 msg = 'Columns not converting to floating point in frame "{}".'
                 raise TypeError(msg.format(frame))
 
@@ -1040,17 +1020,15 @@ class DataManager(object):
         try:  # try and load from cache
             fn = '{}.pkl'.format(pkl_name)
             path = os.path.join(self.pm.settings['cache'], fn)
-            df_or_panel = pickle.load(open(path, 'rb'))
+            with open(path, 'rb') as fh:
+                df_or_panel = pickle.load(fh)
             print(pkl_name, 'loaded')
             return df_or_panel
-        except:  # no cache found, return empty DataFrame
+        except Exception:  # no cache found
             return None
 
-    def __getattr__(self, item):
-        return self.map.lookup_df[item]
+    @property
+    def triangles(self):
+        """Series of the unique triangles (sorted tuples of vertex indices)."""
+        return self.map.get_unique('triangles')
 
-
-if __name__ == '__main__':
-    pm = PathManager('../neural_data/MockPoints_09.xlsx')
-    dm = DataManager(pm, dim='512, 1024, 20')
-    dm.save()
