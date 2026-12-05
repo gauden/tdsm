@@ -104,3 +104,6 @@ $RECYCLE.BIN/
 
 # Windows shortcuts
 *.lnk
+
+# Reference copy of the PNAS supplementary files (not redistributed here)
+supplementary_data/
