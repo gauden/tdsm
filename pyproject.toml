@@ -1,6 +1,6 @@
 [project]
 name = "tdsm"
-version = "2.3.0"
+version = "2.3.1"
 description = "Tissue Deformation and Strain Measurement from matched 3D cell centroids"
 readme = "README.md"
 license = "MIT"

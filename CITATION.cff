@@ -1,0 +1,47 @@
+cff-version: 1.2.0
+message: >-
+  If you use this software, please cite the article in which it was
+  published.
+title: "TDSM: Tissue Deformation and Strain Measurement"
+type: software
+authors:
+  - family-names: "Galea"
+    given-names: "Gauden"
+repository-code: "https://github.com/gauden/tdsm"
+url: "https://gauden.github.io/tdsm/"
+license: MIT
+preferred-citation:
+  type: article
+  title: "Biomechanical coupling facilitates spinal neural tube closure in mouse embryos"
+  authors:
+    - family-names: "Galea"
+      given-names: "Gabriel L."
+    - family-names: "Cho"
+      given-names: "Young-June"
+    - family-names: "Galea"
+      given-names: "Gauden"
+    - family-names: "Molè"
+      given-names: "Matteo A."
+    - family-names: "Rolo"
+      given-names: "Ana"
+    - family-names: "Savery"
+      given-names: "Dawn"
+    - family-names: "Moulding"
+      given-names: "Dale"
+    - family-names: "Culshaw"
+      given-names: "Lucy H."
+    - family-names: "Nikolopoulou"
+      given-names: "Evanthia"
+    - family-names: "Greene"
+      given-names: "Nicholas D. E."
+    - family-names: "Copp"
+      given-names: "Andrew J."
+  journal: "Proceedings of the National Academy of Sciences of the United States of America"
+  year: 2017
+  month: 6
+  volume: 114
+  issue: 26
+  start: "E5177"
+  end: "E5186"
+  issn: "1091-6490"
+  doi: "10.1073/pnas.1700934114"

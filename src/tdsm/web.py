@@ -15,7 +15,7 @@ from tdsm.analysis import Analysis
 from tdsm.geometry import PlotOptions, geometry
 from tdsm.workbook import write_results
 
-VERSION = "2.3.0"
+VERSION = "2.3.1"
 
 MESH_COLOUR = "#9aa0a6"
 ARROW_COLOUR = "#3b5b92"

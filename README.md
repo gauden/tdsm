@@ -16,11 +16,32 @@ ablation. It takes the 3D centroids of matched cells, builds a Delaunay
 triangulation, and reports displacement and strain for each element of the
 mesh.
 
-It was written for, and published with:
+It was written for, and published with, the paper cited below.
 
-> Galea GL, et al. Biomechanical coupling facilitates spinal neural tube closure
-> in mouse embryos. *Proc Natl Acad Sci USA* 2017; 114(26):E5177–E5186.
+## How to cite
+
+**If you use TDSM, in any of its versions or interfaces, please cite:**
+
+> Galea GL, Cho Y-J, Galea G, et al. Biomechanical coupling facilitates spinal neural tube closure in mouse embryos. *Proc Natl Acad Sci U S A* 2017; 114: E5177–86.
 > [doi:10.1073/pnas.1700934114](https://doi.org/10.1073/pnas.1700934114)
+
+```bibtex
+@article{galeaBiomechanicalCouplingFacilitates2017,
+  title   = {Biomechanical coupling facilitates spinal neural tube closure in mouse embryos},
+  author  = {Galea, Gabriel L. and Cho, Young-June and Galea, Gauden and Molè, Matteo A. and Rolo, Ana and Savery, Dawn and Moulding, Dale and Culshaw, Lucy H. and Nikolopoulou, Evanthia and Greene, Nicholas D. E. and Copp, Andrew J.},
+  journal = {Proceedings of the National Academy of Sciences of the United States of America},
+  year    = {2017},
+  month   = jun,
+  volume  = {114},
+  number  = {26},
+  pages   = {E5177--E5186},
+  issn    = {1091-6490},
+  doi     = {10.1073/pnas.1700934114},
+}
+```
+
+GitHub's "Cite this repository" button gives the same reference, from
+[`CITATION.cff`](CITATION.cff).
 
 The method is described in SI Appendix sections 2 and 3 of that paper.
 
@@ -295,6 +316,14 @@ use version 1.1.0 (Python 3) or the tag `published-pnas-2017` (Python 2.7).
 - **Sheet names are fixed** as `Before` and `After`.
 - **Only synthetic test data is included.** No workbook from the paper's
   experiments is in the repository.
+
+## Authorship
+
+The published version (tag `published-pnas-2017`) was coded entirely by
+Gauden Galea, with tests and specifications by Gabriel L. Galea.
+
+The updated version (1.1.0 onwards) was coded by Claude Fable 5.2, an AI model
+made by Anthropic, supervised by Gauden Galea.
 
 ## Licence
 

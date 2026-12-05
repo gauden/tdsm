@@ -116,6 +116,9 @@ Each sheet of the results workbook describes one kind of element.
 
 ## Citing
 
-Galea GL, et al. Biomechanical coupling facilitates spinal neural tube closure
-in mouse embryos. *Proc Natl Acad Sci USA* 2017; 114(26):E5177–E5186.
-[doi:10.1073/pnas.1700934114](https://doi.org/10.1073/pnas.1700934114)
+If you use TDSM, please cite:
+
+> Galea GL, Cho Y-J, Galea G, et al. Biomechanical coupling facilitates spinal neural tube closure in mouse embryos. *Proc Natl Acad Sci U S A* 2017; 114: E5177–86.
+> [doi:10.1073/pnas.1700934114](https://doi.org/10.1073/pnas.1700934114)
+
+A BibTeX entry is in the [README](../README.md#how-to-cite).

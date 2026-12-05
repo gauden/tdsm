@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.3.1
+
+Documentation only.
+
+- The README, Quick Start and browser app now ask that use of TDSM be cited,
+  with the full reference; the README gives a BibTeX entry, and
+  `CITATION.cff` is added.
+- The README states who wrote the published and the updated versions.
+
 ## 2.3.0
 
 A browser app. No computed value changes.
