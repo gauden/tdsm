@@ -31,7 +31,7 @@ from textual.widgets import (
 
 from tdsm import plotting
 from tdsm.analysis import Analysis, analyse_workbook
-from tdsm.geometry import PlotOptions
+from tdsm.geometry import DEFAULT_PALETTE, PALETTES, PlotOptions
 from tdsm.summary import summarise
 from tdsm.workbook import WorkbookError, image_path, results_path, write_results
 
@@ -46,6 +46,13 @@ TABLES = {
     "Displacement (origin)": "displacement_origin",
     "Displacement (mean)": "displacement_mean",
 }
+
+TINTS = [
+    ("No triangle colour", "none"),
+    ("Colour by area strain", "area"),
+    ("Colour by mean edge strain", "edge"),
+    ("Colour by volume strain", "volume"),
+]
 
 ARROWS = [
     ("No arrows", "none"),
@@ -133,6 +140,7 @@ class TdsmApp(App[None]):
         Binding("s", "save_results", "Save results"),
         Binding("p", "show_plot", "Plot"),
         Binding("g", "save_gif", "Save GIF"),
+        Binding("h", "save_heat_map", "Heat map"),
         Binding("q", "quit", "Quit"),
     ]
 
@@ -171,6 +179,19 @@ class TdsmApp(App[None]):
                     with Horizontal(classes="switch-row"):
                         yield Switch(value=True, id="wireframe")
                         yield Label("Draw the mesh")
+                    yield Select(
+                        TINTS, value="none", allow_blank=False, id="tint", compact=True
+                    )
+                    with Horizontal(classes="switch-row"):
+                        yield Switch(value=True, id="tint_normalised")
+                        yield Label("Colour by normalised values")
+                    yield Select(
+                        [(f"Colours: {name}", name) for name in PALETTES],
+                        value=DEFAULT_PALETTE,
+                        allow_blank=False,
+                        id="palette",
+                        compact=True,
+                    )
                     yield Input(
                         placeholder="Arrows to draw (blank: all)",
                         id="masking",
@@ -191,6 +212,7 @@ class TdsmApp(App[None]):
                             "Show plot", id="show_plot", variant="primary", compact=True
                         )
                         yield Button("Save GIF", id="save_gif", compact=True)
+                        yield Button("Save heat map", id="save_heat_map", compact=True)
                         yield Button(
                             "Save results workbook", id="save_results", compact=True
                         )
@@ -282,14 +304,27 @@ class TdsmApp(App[None]):
             target = write_results(self.analysis, results_path(self.source))
             self.notify(str(target), title="Results workbook saved")
 
-    def plot_options(self) -> PlotOptions | None:
-        """Read the plot settings; None, with a message, if they are not valid."""
+    def plot_options(self, *, for_heat_map: bool = False) -> PlotOptions | None:
+        """Read the plot settings; None, with a message, if they are not valid.
+
+        A heat map needs only the strain, sheet and colours, so the checks on
+        the arrow settings are skipped for it.
+        """
 
         def entered(widget_id: str) -> str:
             return self.query_one(widget_id, Input).value.strip()
 
         arrows = self.query_one("#arrows", Select).value
         wireframe = self.query_one("#wireframe", Switch).value
+        tint = self.query_one("#tint", Select).value
+        colours = {
+            "tint": tint != "none",
+            "tint_data": "area" if tint == "none" else tint,
+            "tint_normalised": self.query_one("#tint_normalised", Switch).value,
+            "palette": self.query_one("#palette", Select).value,
+        }
+        if for_heat_map:
+            return PlotOptions(sheet=self.query_one("#sheet", Select).value, **colours)
         problem = None
         masking: int | None = None
         scale = 1.0
@@ -308,8 +343,8 @@ class TdsmApp(App[None]):
         except ValueError:
             field = ()
 
-        if arrows == "none" and not wireframe:
-            problem = "Choose arrows, the mesh, or both."
+        if arrows == "none" and not wireframe and tint == "none":
+            problem = "Choose arrows, the mesh or a triangle colour."
         elif masking is not None and masking < 1:
             problem = "The number of arrows to draw must be a whole number above 0."
         elif field is not None and len(field) != 3:
@@ -327,7 +362,15 @@ class TdsmApp(App[None]):
             scale=scale,
             wireframe=wireframe,
             field=field,
+            **colours,
         )
+
+    def action_save_heat_map(self) -> None:
+        if self._has_analysis() and (options := self.plot_options(for_heat_map=True)):
+            name = f"{options.tint_data}_heat_map_{options.sheet}"
+            figure = plotting.draw_heat_map(self.analysis, options, Figure())
+            target = plotting.save_image(figure, image_path(self.source, name))
+            self.notify(str(target), title="Heat map saved")
 
     def action_show_plot(self) -> None:
         if self._has_analysis() and (options := self.plot_options()):
@@ -352,6 +395,8 @@ class TdsmApp(App[None]):
             name = options.quiver_data if options.quiver else "mesh"
             if options.wireframe and options.quiver:
                 name += "_mesh"
+            if options.tint:
+                name += f"_{options.tint_data}"
             self.notify("Drawing 36 frames…", title="Saving GIF")
             self._save_gif(options, image_path(self.source, f"{name}_{options.sheet}"))
 

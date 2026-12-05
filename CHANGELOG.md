@@ -1,5 +1,34 @@
 # Changelog
 
+## 2.4.0
+
+Strain shown in colour, as in the paper's figures, and a menu bar, reports
+and citation export in the browser app. No computed value changes.
+
+- **Coloured triangles.** `--tint` fills each triangle of the 3D plot with a
+  colour for its strain: red for expansion, green for compression, white for
+  no change, with a colour key.
+- **Flat heat map.** `--heatmap NAME` saves a map of strain over the x-y
+  plane as a PNG image, interpolated between triangle centroids.
+- `--tint_data` chooses area strain, mean edge strain or volume strain;
+  `--tint_values` chooses normalised or raw values; `--palette` chooses
+  magenta–green (the default) or red–green (as in the paper).
+- The terminal app has the same settings and an `h` key to save a heat map.
+- **The browser app has a menu bar** in place of its tabs: File, View,
+  Settings, Export and Help.
+- **Settings**, remembered by the browser: strain colours, normalised or raw
+  strain, figures shown in tables, and light, dark or system appearance.
+- **Export**: the table on screen as CSV and the plot on screen as PNG, as
+  well as the results workbook.
+- **Report for Typst**: a zip of `report.typ` and its figures, which
+  `typst compile report.typ` turns into a PDF.
+- **Citation export** as BibTeX, RIS, EndNote, CSL JSON or plain text.
+- A workbook can be dropped anywhere on the page, and a blue and yellow
+  ouroboros circles while Python loads.
+- New modules `tdsm.report` and `tdsm.citation`.
+- `tdsm.geometry` gains `triangle_values`, `colour_limit` and `heat_map`;
+  `tdsm.plotting` gains `draw_heat_map` and `save_image`.
+
 ## 2.3.1
 
 Documentation only.

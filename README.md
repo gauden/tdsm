@@ -137,9 +137,38 @@ the browser tab, using [PyScript](https://pyscript.net). There is no server:
 the workbook you choose is read by the page itself and is not uploaded
 anywhere.
 
-Choose or drop a workbook (or try the bundled example) to see summary
-statistics, every result table and an interactive 3D plot of the mesh and
-arrows, and to download the results workbook.
+The page is driven from a menu bar:
+
+| Menu | What it does |
+|---|---|
+| **File** | Open a workbook (or drop one anywhere on the page), use the bundled example, close the workbook |
+| **View** | Summary statistics; the 3D plot and the flat heat map; each result table |
+| **Settings** | Strain colours (magenta–green by default, or red–green as in the paper), normalised or raw strain in plots, figures shown in tables, and light, dark or system appearance. Choices are remembered by the browser |
+| **Export** | The results workbook (`.xlsx`), the table on screen (`.csv`), the plot on screen (`.png`), a report for Typst (`.zip`), and the citation as BibTeX, RIS, EndNote, CSL JSON or plain text |
+| **Help** | Quick Start, the workbook format, how to make a PDF report, how to cite, and about |
+
+A blue and yellow ouroboros circles while Python loads.
+
+#### PDF report with Typst
+
+**Export ▸ Report for Typst (.zip)** saves a report of the open workbook: the
+summary of measures, a heat map and a 3D plot of the strain chosen in the
+plot settings, and the citation. [Typst](https://typst.app) turns it into a
+PDF on your own computer:
+
+1. Unzip the file. It holds `report.typ` and its images.
+2. Install Typst, following its
+   [installation notes](https://github.com/typst/typst#installation).
+3. In the unzipped folder, run the command below. It writes `report.pdf`.
+
+```bash
+typst compile report.typ
+```
+
+With nothing to install, make a project at [typst.app](https://typst.app),
+upload every file from the folder and open `report.typ`. That sends the
+report to typst.app, unlike everything else the page does. `report.typ` is
+plain text, so its wording and layout can be edited before the PDF is made.
 
 - The first visit downloads the Python runtime and packages, tens of
   megabytes, which the browser then keeps.
@@ -176,7 +205,8 @@ is opened.
   chart of how they are spread.
 - The other tabs show each result table in full. Arrow keys scroll.
 - **Plot** settings on the left choose what the arrows show, where the mesh
-  is drawn, how many arrows to draw and how long they are.
+  is drawn, how many arrows to draw and how long they are, and whether
+  triangles are coloured by strain.
 - Nothing is written to disk until you save.
 
 | Key | Action |
@@ -185,6 +215,7 @@ is opened.
 | `s` | Save the results workbook |
 | `p` | Show the plot in a window; close the window to return |
 | `g` | Save the plot as a rotating GIF |
+| `h` | Save a flat heat map of strain as a PNG image |
 | `q` | Quit |
 
 The keys work when the cursor is not in a text box; press Tab to leave one.
@@ -196,8 +227,8 @@ The buttons on the left do the same things.
 uv run tdsm run path/to/points.xlsx
 ```
 
-This runs the analysis and writes the results workbook. Adding `--quiver` or
-`--wireframe` also opens an interactive 3D plot.
+This runs the analysis and writes the results workbook. Adding `--quiver`,
+`--wireframe` or `--tint` also opens an interactive 3D plot.
 
 ```bash
 uv run tdsm run path/to/points.xlsx --wireframe --quiver --plot="Before" --masking=100 --scale=5 --quiver_data="means" --anim="BeforeMeans" --no-show
@@ -212,6 +243,11 @@ uv run tdsm run path/to/points.xlsx --wireframe --quiver --plot="Before" --maski
 | `--masking` | all | Number of arrows to draw, chosen at random |
 | `--seed` | 1234 | Random seed for that choice |
 | `--scale` | 1.0 | Arrow length multiplier |
+| `--tint` | off | Fill each triangle with a colour for its strain |
+| `--tint_data` | `area` | The strain shown by `--tint` and `--heatmap`: `area`, `edge` (mean edge strain) or `volume` |
+| `--tint_values` | `normalised` | `normalised` or `raw` values |
+| `--palette` | `magenta-green` | `magenta-green` or `red-green` |
+| `--heatmap` | none | File name for a flat heat map of strain, saved as a PNG image |
 | `--anim` | none | File name for a rotating animated GIF of the plot |
 | `--show` / `--no-show` | `--show` | Whether to open the plot in a window. Use `--no-show` with `--anim` to write the GIF without stopping |
 | `--dim` | none | Size of the imaged field as `"x, y, z"`, for example `"512, 1024, 20"`. Needed only with `--quiver_data=strains`, where it sets the length of the arrows |
@@ -240,7 +276,7 @@ For an input `points.xlsx`, everything is written beside it in
 `points_output/`:
 
 - `data/points_results.xlsx` — the results workbook
-- `img/` — animated GIFs
+- `img/` — animated GIFs and heat maps
 
 Nothing is written anywhere else, and every run recomputes from the input
 workbook.
@@ -284,6 +320,43 @@ cells in the `Before` sheet, counting from 0, and listed in that order.
   deformation.
 - **Displacement.** After − before for each cell, once both sheets have been
   centred.
+
+## Strain colours and heat maps
+
+<p align="center">
+  <img src="docs/heat_map.png" width="360" alt="Heat map of normalised area strain for the synthetic example workbook">
+</p>
+
+In the paper, heat maps of area strain were made in OriginPro from TDSM's
+output, with expansion in red and compression in green. TDSM can now draw
+them itself, in two forms. Its default colours are magenta for expansion and
+green for compression. The example above is from the synthetic test
+workbook, not from an experiment.
+
+- **Coloured triangles** in the 3D plot (`--tint`). Each triangle is filled
+  with a translucent colour for its strain. Triangles inside the mesh are
+  partly hidden by those in front of them.
+- **A flat heat map** (`--heatmap`, key `h`, or the Heat map tab in the
+  browser). Each triangle contributes its strain at the x, y position of its
+  centroid, depth is ignored, and values in between are interpolated
+  linearly. The y axis increases upwards, which is the reverse of image
+  coordinates.
+
+Things to know when reading them:
+
+- **Which strain.** `area` is the change in triangle area. `edge` is the mean
+  edge strain, which is the measure the paper mapped under the name "area
+  strain"; see [Changes from the published
+  version](#changes-from-the-published-version). `volume` gives each triangle
+  the mean volume strain of the one or two tetrahedra it belongs to.
+- **Colour scale.** White is no change. The scale is symmetric about zero and
+  its ends are set at the 98th percentile of the sizes of the values, so that
+  a few extreme triangles do not wash out the rest. Values beyond the ends
+  are drawn in the end colours.
+- **Colours.** Magenta–green is the default because it can be read with
+  red–green colour blindness. Red–green (`--palette=red-green`) matches the
+  paper.
+- **Undefined values** are left blank.
 
 ## Changes from the published version
 

@@ -6,16 +6,18 @@ screen.
 """
 
 import html
+import zipfile
 from io import BytesIO
 
 import numpy as np
 import pandas as pd
 
 from tdsm.analysis import Analysis
-from tdsm.geometry import PlotOptions, geometry
+from tdsm.geometry import PALETTES, PlotOptions, geometry, heat_map, tint_label
+from tdsm.report import typst_report
 from tdsm.workbook import write_results
 
-VERSION = "2.3.1"
+VERSION = "2.4.0"
 
 MESH_COLOUR = "#9aa0a6"
 ARROW_COLOUR = "#3b5b92"
@@ -46,12 +48,46 @@ def _polyline(segments: np.ndarray) -> dict[str, list[float | None]]:
     }
 
 
+def _colour_scale(palette: str) -> list[list[float | str]]:
+    low, middle, high = PALETTES[palette]
+    return [[0.0, low], [0.5, middle], [1.0, high]]
+
+
+def _numbers(values: np.ndarray) -> list:
+    """Nested lists with None wherever a value is not a finite number."""
+    return np.where(np.isfinite(values), values, None).tolist()
+
+
 def plotly_figure(analysis: Analysis, options: PlotOptions) -> dict:
     """A Plotly figure, as JSON-ready data, of the arrows and mesh that
     `options` asks for. Each arrow ends at its tip, as in the Matplotlib
     plot."""
     shapes = geometry(analysis, options)
     traces = []
+    if shapes.faces is not None:
+        corners = shapes.faces.reshape(-1, 3)
+        first = np.arange(0, len(corners), 3)
+        traces.append(
+            {
+                "type": "mesh3d",
+                "name": "Strain",
+                "x": corners[:, 0].tolist(),
+                "y": corners[:, 1].tolist(),
+                "z": corners[:, 2].tolist(),
+                "i": first.tolist(),
+                "j": (first + 1).tolist(),
+                "k": (first + 2).tolist(),
+                "intensity": shapes.face_values.tolist(),
+                "intensitymode": "cell",
+                "colorscale": _colour_scale(options.palette),
+                "cmin": -shapes.limit,
+                "cmax": shapes.limit,
+                "opacity": 0.45,
+                "flatshading": True,
+                "hoverinfo": "skip",
+                "colorbar": {"title": {"text": tint_label(options), "side": "right"}},
+            }
+        )
     if shapes.segments is not None:
         traces.append(
             {
@@ -105,8 +141,35 @@ def plotly_figure(analysis: Analysis, options: PlotOptions) -> dict:
     return {"data": traces, "layout": layout}
 
 
-def table_html(frame: pd.DataFrame, *, index: bool = False, limit: int = 2000) -> str:
-    """An HTML table of `frame`, numbers to 4 significant figures.
+def plotly_heat_map(analysis: Analysis, options: PlotOptions) -> dict:
+    """A Plotly figure of the flat heat map of strain over the x-y plane."""
+    flat = heat_map(analysis, options)
+    trace = {
+        "type": "heatmap",
+        "x": flat.x.tolist(),
+        "y": flat.y.tolist(),
+        "z": _numbers(flat.values),
+        "colorscale": _colour_scale(options.palette),
+        "zmin": -flat.limit,
+        "zmax": flat.limit,
+        "hoverongaps": False,
+        "colorbar": {"title": {"text": flat.label, "side": "right"}},
+    }
+    layout = {
+        "margin": {"l": 60, "r": 10, "t": 40, "b": 50},
+        "title": {"text": f"{flat.label} ({options.sheet} positions)"},
+        "paper_bgcolor": "rgba(0,0,0,0)",
+        "plot_bgcolor": "rgba(0,0,0,0)",
+        "xaxis": {"title": {"text": "x"}, "constrain": "domain"},
+        "yaxis": {"title": {"text": "y"}, "scaleanchor": "x", "constrain": "domain"},
+    }
+    return {"data": [trace], "layout": layout}
+
+
+def table_html(
+    frame: pd.DataFrame, *, index: bool = False, limit: int = 2000, digits: int = 4
+) -> str:
+    """An HTML table of `frame`, numbers to `digits` significant figures.
 
     At most `limit` rows are included; a note says so when rows are left out.
     """
@@ -119,7 +182,7 @@ def table_html(frame: pd.DataFrame, *, index: bool = False, limit: int = 2000) -
         if column not in numeric:
             return f"<td>{html.escape(str(value))}</td>"
         if isinstance(value, float):
-            text = "" if np.isnan(value) else f"{value:.4g}"
+            text = "" if np.isnan(value) else f"{value:.{digits}g}"
         else:
             text = str(value)
         return f'<td class="num">{text}</td>'
@@ -155,4 +218,48 @@ def results_bytes(analysis: Analysis) -> bytes:
     """The results workbook as the bytes of an .xlsx file."""
     buffer = BytesIO()
     write_results(analysis, buffer)
+    return buffer.getvalue()
+
+
+def table_csv(frame: pd.DataFrame, *, index: bool = False) -> bytes:
+    """`frame` as a CSV file, at full precision."""
+    labels = frame.select_dtypes(object).columns
+    text = frame.assign(**{c: frame[c].map(str) for c in labels}).to_csv(index=index)
+    return text.encode("utf-8")
+
+
+def report_zip(
+    analysis: Analysis,
+    *,
+    name: str,
+    options: PlotOptions,
+    images: dict[str, tuple[str, bytes]] | None = None,
+    digits: int = 4,
+) -> bytes:
+    """A zip file holding a Typst report (`report.typ`) and its images.
+
+    `images` maps the file name of each image to its caption and content.
+    """
+    images = images or {}
+    report = typst_report(
+        analysis,
+        name=name,
+        options=options,
+        figures={file: caption for file, (caption, _) in images.items()},
+        version=VERSION,
+        digits=digits,
+    )
+    buffer = BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("report.typ", report)
+        for file, (_, content) in images.items():
+            archive.writestr(file, content)
+        archive.writestr(
+            "README.txt",
+            "To make a PDF from this report:\n\n"
+            "1. Install Typst: https://github.com/typst/typst#installation\n"
+            "2. In this folder, run:  typst compile report.typ\n\n"
+            "Or, with nothing to install, upload every file in this folder to a\n"
+            "new project at https://typst.app and open report.typ there.\n",
+        )
     return buffer.getvalue()

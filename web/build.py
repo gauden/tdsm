@@ -12,7 +12,7 @@ from pathlib import Path
 
 WEB = Path(__file__).parent
 ROOT = WEB.parent
-PAGE_FILES = ["index.html", "style.css", "main.py", "pyscript.toml"]
+PAGE_FILES = ["index.html", "style.css", "menu.js", "main.py", "pyscript.toml"]
 EXAMPLE = ROOT / "tests" / "fixtures" / "random.xlsx"
 ICON = ROOT / "docs" / "icon.svg"
 

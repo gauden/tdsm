@@ -15,8 +15,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from tdsm import web
-from tdsm.geometry import PlotOptions
+from tdsm import citation, web
+from tdsm.geometry import PALETTES, PlotOptions
 
 ROOT = Path(__file__).parent.parent
 
@@ -131,11 +131,12 @@ def test_site_has_every_file_the_page_asks_for(site):
     assert sources, "no files listed"
     for source in sources:
         assert (site / source).is_file(), source
-    for name in ["index.html", "style.css", "main.py", "example.xlsx", "icon.svg"]:
+    for name in ["index.html", "style.css", "menu.js", "main.py", "example.xlsx"]:
         assert (site / name).exists(), name
     page = (site / "index.html").read_text()
     assert 'src="main.py"' in page and 'config="pyscript.toml"' in page
     assert 'href="icon.svg"' in page and 'src="icon.svg"' in page
+    assert (site / "icon.svg").exists() and 'src="menu.js"' in page
     assert (site / ".nojekyll").exists()
 
 
@@ -186,3 +187,58 @@ def test_main_script_uses_only_names_that_exist(site):
 
     assert used
     assert all(hasattr(web, name) for name in used), used
+
+
+def test_menus_offer_every_view_setting_and_export(site):
+    page = (site / "index.html").read_text()
+    script = (site / "main.py").read_text()
+    menu = (site / "menu.js").read_text()
+    styles = (site / "style.css").read_text()
+
+    for title in ["Summary", "Plot", "Heat map", *web.TABLES]:
+        assert f'data-action="view:{title}"' in page, title
+    for palette in PALETTES:
+        assert f'data-action="setting:palette:{palette}"' in page
+    assert 'palette: "magenta-green"' in menu  # the default
+    for theme in ["auto", "light", "dark"]:
+        assert f'data-action="setting:theme:{theme}"' in page
+    assert '[data-theme="dark"]' in styles and "prefers-color-scheme: dark" in styles
+    for name in citation.FORMATS:
+        assert f'data-action="cite:{name}"' in page, name
+    for action in ["xlsx", "csv", "png", "typst"]:
+        assert f'data-action="export:{action}"' in page
+        assert f'"export:{action}"' in script, action
+    for name in ["format", "typst", "cite", "about"]:
+        assert f'data-action="help:{name}"' in page
+        assert f'id="dialog-{name}"' in page
+    assert 'id="ouroboros"' in page and "#ffd43b" in page and "#3776ab" in page
+
+
+def test_page_shows_the_same_bibtex_as_the_package(site):
+    page = (site / "index.html").read_text()
+    shown = page.split('<pre id="bibtex">')[1].split("</pre>")[0]
+
+    assert shown.strip() == citation.bibtex().strip()
+
+
+def test_table_csv_keeps_full_precision(analyse):
+    areas = analyse("random").areas
+
+    back = pd.read_csv(BytesIO(web.table_csv(areas)))
+
+    assert list(back.columns) == list(areas.columns)
+    assert back.triangles.iloc[0] == "(0, 3, 9)"
+    np.testing.assert_allclose(back.area_strain, areas.area_strain, rtol=1e-15)
+
+    moved = pd.read_csv(
+        BytesIO(web.table_csv(analyse("random").displacement_mean, index=True))
+    )
+    assert moved.columns[0] == "centroid"
+
+
+def test_table_html_digits(analyse):
+    areas = analyse("random").areas
+
+    text = web.table_html(areas, digits=6)
+
+    assert f'<td class="num">{areas.area_strain.iloc[0]:.6g}</td>' in text

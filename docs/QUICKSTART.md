@@ -35,8 +35,13 @@ your workbook or press **Try the example workbook**.
 
 - The workbook is analysed inside the browser tab. It is not uploaded.
 - The first visit takes a little while, as the page downloads Python.
-- Use the tabs for summary statistics, each result table and a 3D plot you
-  can turn. **Download results workbook** saves everything as one `.xlsx`.
+- Use the **View** menu for summary statistics, each result table, a 3D
+  plot you can turn and a flat heat map of strain (magenta for expansion,
+  green for compression).
+- **Export** saves the results workbook, the table or plot on screen, a
+  report that [Typst](https://typst.app) turns into a PDF, and the citation
+  for your reference manager.
+- **Settings** has red–green colours as in the paper, and a dark mode.
 
 ### In a terminal — interactive app
 
@@ -54,6 +59,7 @@ Choose a workbook in the list on the left. Then:
 | `s` | Save the results workbook |
 | `p` | Show the 3D plot in a window |
 | `g` | Save the plot as a rotating GIF |
+| `h` | Save a heat map of strain as an image |
 | `q` | Quit |
 
 ### In a script
@@ -67,6 +73,12 @@ To save a rotating plot of the mesh and displacement arrows as well:
 
 ```bash
 uvx --from git+https://github.com/gauden/tdsm tdsm run points.xlsx --quiver --wireframe --anim=overview --no-show
+```
+
+For a heat map of strain like those in the paper, in its red and green:
+
+```bash
+uvx --from git+https://github.com/gauden/tdsm tdsm run points.xlsx --heatmap=strain_map --tint_data=edge --palette=red-green --no-show
 ```
 
 ### From Python

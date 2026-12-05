@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>TDSM — Tissue Deformation and Strain Measurement</title>
   <link rel="icon" type="image/svg+xml" href="icon.svg">
+  <script src="menu.js"></script>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="https://pyscript.net/releases/2026.7.3/core.css">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/plotly.js/2.35.3/plotly.min.js"></script>
@@ -12,56 +13,165 @@
 </head>
 <body>
   <header>
-    <img src="icon.svg" alt="" width="56" height="56">
-    <div>
-      <h1>TDSM</h1>
-      <p>Tissue Deformation and Strain Measurement from matched 3D cell positions.
-        Your workbook is analysed in this browser tab and is not uploaded anywhere.</p>
-    </div>
-    <nav aria-label="Help">
-      <a href="https://github.com/gauden/tdsm/blob/master/docs/QUICKSTART.md">Quick Start</a>
-      <a href="https://github.com/gauden/tdsm">Source on GitHub</a>
-    </nav>
+    <img src="icon.svg" alt="" width="40" height="40">
+    <h1>TDSM</h1>
+    <p>Tissue Deformation and Strain Measurement</p>
   </header>
 
+  <nav id="menubar" role="menubar" aria-label="Main menu">
+    <div class="menu">
+      <button type="button" role="menuitem" aria-haspopup="true" aria-expanded="false">File</button>
+      <div class="items" role="menu" aria-label="File" hidden>
+        <button type="button" role="menuitem" data-action="file:open" data-needs="python">Open workbook…</button>
+        <button type="button" role="menuitem" data-action="file:example" data-needs="python">Use the example workbook</button>
+        <hr>
+        <button type="button" role="menuitem" data-action="file:close" data-needs="workbook">Close workbook</button>
+      </div>
+    </div>
+
+    <div class="menu">
+      <button type="button" role="menuitem" aria-haspopup="true" aria-expanded="false">View</button>
+      <div class="items" role="menu" aria-label="View" hidden>
+        <button type="button" role="menuitemradio" data-group="view" data-action="view:Summary" data-needs="workbook">Summary</button>
+        <hr>
+        <span class="heading">Plots</span>
+        <button type="button" role="menuitemradio" data-group="view" data-action="view:Plot" data-needs="workbook">3D plot</button>
+        <button type="button" role="menuitemradio" data-group="view" data-action="view:Heat map" data-needs="workbook">Heat map</button>
+        <hr>
+        <span class="heading">Tables</span>
+        <button type="button" role="menuitemradio" data-group="view" data-action="view:Areas" data-needs="workbook">Areas</button>
+        <button type="button" role="menuitemradio" data-group="view" data-action="view:Volumes" data-needs="workbook">Volumes</button>
+        <button type="button" role="menuitemradio" data-group="view" data-action="view:Edges" data-needs="workbook">Edges</button>
+        <button type="button" role="menuitemradio" data-group="view" data-action="view:Strain" data-needs="workbook">Strain</button>
+        <button type="button" role="menuitemradio" data-group="view" data-action="view:Shear" data-needs="workbook">Shear</button>
+        <button type="button" role="menuitemradio" data-group="view" data-action="view:Lengths" data-needs="workbook">Lengths</button>
+        <button type="button" role="menuitemradio" data-group="view" data-action="view:Displacement (origin)" data-needs="workbook">Displacement (origin)</button>
+        <button type="button" role="menuitemradio" data-group="view" data-action="view:Displacement (mean)" data-needs="workbook">Displacement (mean)</button>
+      </div>
+    </div>
+
+    <div class="menu">
+      <button type="button" role="menuitem" aria-haspopup="true" aria-expanded="false">Settings</button>
+      <div class="items" role="menu" aria-label="Settings" hidden>
+        <span class="heading">Strain colours</span>
+        <button type="button" role="menuitemradio" data-group="palette" data-action="setting:palette:magenta-green">Magenta–green</button>
+        <button type="button" role="menuitemradio" data-group="palette" data-action="setting:palette:red-green">Red–green, as in the paper</button>
+        <hr>
+        <span class="heading">Strain values in plots</span>
+        <button type="button" role="menuitemradio" data-group="values" data-action="setting:values:normalised">Normalised</button>
+        <button type="button" role="menuitemradio" data-group="values" data-action="setting:values:raw">Raw</button>
+        <hr>
+        <span class="heading">Figures shown in tables</span>
+        <button type="button" role="menuitemradio" data-group="digits" data-action="setting:digits:3">3 significant figures</button>
+        <button type="button" role="menuitemradio" data-group="digits" data-action="setting:digits:4">4 significant figures</button>
+        <button type="button" role="menuitemradio" data-group="digits" data-action="setting:digits:6">6 significant figures</button>
+        <hr>
+        <span class="heading">Appearance</span>
+        <button type="button" role="menuitemradio" data-group="theme" data-action="setting:theme:auto">Match the system</button>
+        <button type="button" role="menuitemradio" data-group="theme" data-action="setting:theme:light">Light</button>
+        <button type="button" role="menuitemradio" data-group="theme" data-action="setting:theme:dark">Dark</button>
+        <hr>
+        <button type="button" role="menuitem" data-action="setting:reset">Restore the defaults</button>
+      </div>
+    </div>
+
+    <div class="menu">
+      <button type="button" role="menuitem" aria-haspopup="true" aria-expanded="false">Export</button>
+      <div class="items" role="menu" aria-label="Export" hidden>
+        <span class="heading">Export as…</span>
+        <button type="button" role="menuitem" data-action="export:xlsx" data-needs="workbook">Results workbook (.xlsx)</button>
+        <button type="button" role="menuitem" data-action="export:csv" data-needs="table">This table (.csv)</button>
+        <button type="button" role="menuitem" data-action="export:png" data-needs="plot">This plot (.png)</button>
+        <hr>
+        <button type="button" role="menuitem" data-action="export:typst" data-needs="workbook">Report for Typst (.zip)</button>
+        <hr>
+        <span class="heading">Export citation as…</span>
+        <button type="button" role="menuitem" data-action="cite:bibtex" data-needs="python">BibTeX (.bib)</button>
+        <button type="button" role="menuitem" data-action="cite:ris" data-needs="python">RIS, for Zotero, Mendeley and others (.ris)</button>
+        <button type="button" role="menuitem" data-action="cite:endnote" data-needs="python">EndNote (.enw)</button>
+        <button type="button" role="menuitem" data-action="cite:csl" data-needs="python">CSL JSON (.json)</button>
+        <button type="button" role="menuitem" data-action="cite:text" data-needs="python">Plain text (.txt)</button>
+      </div>
+    </div>
+
+    <div class="menu">
+      <button type="button" role="menuitem" aria-haspopup="true" aria-expanded="false">Help</button>
+      <div class="items" role="menu" aria-label="Help" hidden>
+        <a role="menuitem" href="https://github.com/gauden/tdsm/blob/master/docs/QUICKSTART.md" target="_blank" rel="noopener">Quick Start</a>
+        <button type="button" role="menuitem" data-action="help:format">Workbook format</button>
+        <button type="button" role="menuitem" data-action="help:typst">Making a PDF report</button>
+        <button type="button" role="menuitem" data-action="help:cite">How to cite</button>
+        <hr>
+        <a role="menuitem" href="https://github.com/gauden/tdsm" target="_blank" rel="noopener">Source on GitHub</a>
+        <button type="button" role="menuitem" data-action="help:about">About TDSM</button>
+      </div>
+    </div>
+  </nav>
+
   <main>
-    <section id="open" class="panel">
-      <label id="drop" for="file">
-        <strong>Choose a workbook</strong> or drop one here
-        <span>An .xlsx file with sheets named Before and After: a cell id in
-          column A, then x, y and z.</span>
-        <input id="file" type="file" accept=".xlsx" disabled>
-      </label>
-      <button id="example" type="button" disabled>Try the example workbook</button>
-      <p id="status" role="status">Loading Python. The first visit takes a little while…</p>
+    <div id="loading">
+      <svg id="ouroboros" viewBox="0 0 160 80" width="144" height="72" role="img" aria-label="Loading">
+      <defs>
+        <path id="loop" pathLength="100" d="M80 40C95 15 140 10 140 40C140 70 95 65 80 40C65 15 20 10 20 40C20 70 65 65 80 40Z"/>
+      </defs>
+      <g fill="none" stroke-linecap="round">
+        <use href="#loop" stroke="#3776ab" stroke-width="9" stroke-dasharray="38.00 62.00" stroke-dashoffset="0.00"><animate attributeName="stroke-dashoffset" from="0.00" to="-100.00" dur="2.6s" repeatCount="indefinite"/></use>
+        <use href="#loop" stroke="#3776ab" stroke-width="12" stroke-dasharray="25.33 74.67" stroke-dashoffset="-12.67"><animate attributeName="stroke-dashoffset" from="-12.67" to="-112.67" dur="2.6s" repeatCount="indefinite"/></use>
+        <use href="#loop" stroke="#3776ab" stroke-width="15" stroke-dasharray="12.67 87.33" stroke-dashoffset="-25.33"><animate attributeName="stroke-dashoffset" from="-25.33" to="-125.33" dur="2.6s" repeatCount="indefinite"/></use>
+        <g stroke="none"><circle r="9.5" fill="#3776ab"/><circle cx="2" cy="-4.4" r="2" fill="#ffffff"/><animateMotion dur="2.6s" repeatCount="indefinite" rotate="auto" calcMode="linear" keyPoints="0.38;1;0;0.38" keyTimes="0;0.62;0.62;1"><mpath href="#loop"/></animateMotion></g>
+        <use href="#loop" stroke="#ffd43b" stroke-width="9" stroke-dasharray="38.00 62.00" stroke-dashoffset="-50.00"><animate attributeName="stroke-dashoffset" from="-50.00" to="-150.00" dur="2.6s" repeatCount="indefinite"/></use>
+        <use href="#loop" stroke="#ffd43b" stroke-width="12" stroke-dasharray="25.33 74.67" stroke-dashoffset="-62.67"><animate attributeName="stroke-dashoffset" from="-62.67" to="-162.67" dur="2.6s" repeatCount="indefinite"/></use>
+        <use href="#loop" stroke="#ffd43b" stroke-width="15" stroke-dasharray="12.67 87.33" stroke-dashoffset="-75.33"><animate attributeName="stroke-dashoffset" from="-75.33" to="-175.33" dur="2.6s" repeatCount="indefinite"/></use>
+        <g stroke="none"><circle r="9.5" fill="#ffd43b"/><circle cx="2" cy="-4.4" r="2" fill="#ffffff"/><animateMotion dur="2.6s" repeatCount="indefinite" rotate="auto" calcMode="linear" keyPoints="0.88;1;0;0.88" keyTimes="0;0.12;0.12;1"><mpath href="#loop"/></animateMotion></g>
+      </g>
+    </svg>
+      <p>Loading Python. The first visit takes a little while…</p>
+    </div>
+    <p id="status" role="status"></p>
+    <input id="file" type="file" accept=".xlsx" hidden>
+
+    <section id="welcome" class="panel">
+      <h2>Open a workbook to begin</h2>
+      <p>Use <b>File ▸ Open workbook…</b>, drop a workbook anywhere on this page, or try
+        <b>File ▸ Use the example workbook</b>.</p>
+      <p class="muted">The workbook is analysed in this browser tab and is not uploaded anywhere.
+        It needs two sheets, named Before and After, each with a cell id in column A and
+        x, y and z in columns B to D.</p>
+      <p>
+        <button type="button" class="primary" data-action="file:open" data-needs="python">Open workbook…</button>
+        <button type="button" data-action="file:example" data-needs="python">Use the example workbook</button>
+      </p>
     </section>
 
     <section id="results" hidden>
       <div class="bar">
-        <div>
-          <h2 id="name"></h2>
-          <p id="headline"></p>
-        </div>
-        <button id="download" type="button">Download results workbook</button>
+        <h2><span id="name"></span> <span id="view-title" class="muted"></span></h2>
+        <p id="headline" class="muted"></p>
       </div>
-
-      <nav id="tabs" aria-label="Results"></nav>
 
       <div id="view-plot" class="view" hidden>
         <form id="plot-options" class="options">
+          <label>Strain shown
+            <select id="measure">
+              <option value="area" selected>Area strain</option>
+              <option value="edge">Mean edge strain</option>
+              <option value="volume">Volume strain</option>
+            </select>
+          </label>
+          <label>Positions
+            <select id="sheet">
+              <option value="Before" selected>Before</option>
+              <option value="After">After</option>
+            </select>
+          </label>
+          <label class="check"><input id="tint" type="checkbox"> Colour the triangles</label>
+          <label class="check"><input id="wireframe" type="checkbox" checked> Draw the mesh</label>
           <label>Arrows
             <select id="arrows">
               <option value="none">No arrows</option>
               <option value="orig" selected>Displacement from origin cell</option>
               <option value="means">Displacement from mean position</option>
               <option value="strains">Strain of each triangle</option>
-            </select>
-          </label>
-          <label>Mesh
-            <select id="sheet">
-              <option value="none">No mesh</option>
-              <option value="Before" selected>At Before positions</option>
-              <option value="After">At After positions</option>
             </select>
           </label>
           <label>Arrows to draw
@@ -86,26 +196,89 @@
     <p><strong>If you use TDSM, please cite:</strong> Galea GL, Cho Y-J, Galea G, et al.
       Biomechanical coupling facilitates spinal neural tube closure in mouse embryos.
       <i>Proc Natl Acad Sci U S A</i> 2017; 114: E5177–86.
-      <a href="https://doi.org/10.1073/pnas.1700934114">doi:10.1073/pnas.1700934114</a>.
-      <span id="version"></span> MIT licence.</p>
+      <a href="https://doi.org/10.1073/pnas.1700934114">doi:10.1073/pnas.1700934114</a>.</p>
   </footer>
 
-  <script>
-    // Dropping a file is the same as choosing it.
-    const drop = document.getElementById("drop");
-    const input = document.getElementById("file");
-    for (const type of ["dragenter", "dragover"]) {
-      drop.addEventListener(type, (event) => { event.preventDefault(); drop.classList.add("over"); });
-    }
-    for (const type of ["dragleave", "drop"]) {
-      drop.addEventListener(type, (event) => { event.preventDefault(); drop.classList.remove("over"); });
-    }
-    drop.addEventListener("drop", (event) => {
-      if (input.disabled || !event.dataTransfer.files.length) return;
-      input.files = event.dataTransfer.files;
-      input.dispatchEvent(new Event("change"));
-    });
-  </script>
+  <dialog id="dialog-format">
+    <h2>Workbook format</h2>
+    <p>One Excel file (.xlsx) with two sheets named exactly <b>Before</b> and <b>After</b>.
+      Each sheet has a header row and four columns:</p>
+    <table class="plain">
+      <thead><tr><th>id</th><th>x</th><th>y</th><th>z</th></tr></thead>
+      <tbody><tr><td>1</td><td>245.4</td><td>293.6</td><td>13.1</td></tr>
+        <tr><td>2</td><td>101.9</td><td>512.3</td><td>4.7</td></tr></tbody>
+    </table>
+    <ul>
+      <li>The id must be the same for a cell in both sheets.</li>
+      <li>Both sheets must list the same ids; the row order does not matter.</li>
+      <li>At least five cells are needed, not all in one plane.</li>
+    </ul>
+    <form method="dialog"><button class="primary">Close</button></form>
+  </dialog>
+
+  <dialog id="dialog-typst">
+    <h2>Making a PDF report</h2>
+    <p><b>Export ▸ Report for Typst (.zip)</b> saves a report of the open workbook: the
+      summary of measures, a heat map and a 3D plot of the strain chosen in the plot
+      settings, and the citation. It is written for
+      <a href="https://typst.app" target="_blank" rel="noopener">Typst</a>, a typesetting
+      system that turns it into a PDF on your own computer.</p>
+    <ol>
+      <li>Unzip the downloaded file. It holds <code>report.typ</code> and its images.</li>
+      <li>Install Typst, following
+        <a href="https://github.com/typst/typst#installation" target="_blank" rel="noopener">its
+        installation notes</a>.</li>
+      <li>In the unzipped folder, run <code>typst compile report.typ</code>. This writes
+        <code>report.pdf</code> beside it.</li>
+    </ol>
+    <p>With nothing to install: make a new project at
+      <a href="https://typst.app" target="_blank" rel="noopener">typst.app</a>, upload every
+      file from the folder, and open <code>report.typ</code>. That sends the report to
+      typst.app, unlike everything else on this page.</p>
+    <p><code>report.typ</code> is plain text, so the wording and layout can be edited
+      before the PDF is made.</p>
+    <form method="dialog"><button class="primary">Close</button></form>
+  </dialog>
+
+  <dialog id="dialog-cite">
+    <h2>How to cite</h2>
+    <p>If you use TDSM, in any of its versions or interfaces, please cite:</p>
+    <p>Galea GL, Cho Y-J, Galea G, et al. Biomechanical coupling facilitates spinal neural
+      tube closure in mouse embryos. <i>Proc Natl Acad Sci U S A</i> 2017; 114: E5177–86.
+      <a href="https://doi.org/10.1073/pnas.1700934114">doi:10.1073/pnas.1700934114</a></p>
+    <pre id="bibtex">@article{galeaBiomechanicalCouplingFacilitates2017,
+  title   = {Biomechanical coupling facilitates spinal neural tube closure in mouse embryos},
+  author  = {Galea, Gabriel L. and Cho, Young-June and Galea, Gauden and Molè, Matteo A. and Rolo, Ana and Savery, Dawn and Moulding, Dale and Culshaw, Lucy H. and Nikolopoulou, Evanthia and Greene, Nicholas D. E. and Copp, Andrew J.},
+  journal = {Proceedings of the National Academy of Sciences of the United States of America},
+  year    = {2017},
+  month   = jun,
+  volume  = {114},
+  number  = {26},
+  pages   = {E5177--E5186},
+  issn    = {1091-6490},
+  doi     = {10.1073/pnas.1700934114},
+}</pre>
+    <p class="muted">The Export menu saves this reference as BibTeX, RIS, EndNote, CSL JSON
+      or plain text.</p>
+    <form method="dialog">
+      <button type="button" id="copy-bibtex">Copy BibTeX</button>
+      <button class="primary">Close</button>
+    </form>
+  </dialog>
+
+  <dialog id="dialog-about">
+    <h2>About TDSM</h2>
+    <p>Tissue Deformation and Strain Measurement from matched 3D cell positions.
+      <span id="version"></span></p>
+    <p>This page runs the analysis inside your browser. Workbooks are not uploaded, and
+      nothing is kept after the tab is closed, apart from the choices in the Settings menu.</p>
+    <p>The published version was coded entirely by Gauden Galea, with tests and
+      specifications by Gabriel L. Galea. The updated version was coded by Claude Fable 5.2,
+      an AI model made by Anthropic, supervised by Gauden Galea.</p>
+    <p>MIT licence. <a href="https://github.com/gauden/tdsm">github.com/gauden/tdsm</a></p>
+    <form method="dialog"><button class="primary">Close</button></form>
+  </dialog>
+
   <script type="py" src="main.py" config="pyscript.toml"></script>
 </body>
 </html>

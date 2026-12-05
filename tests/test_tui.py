@@ -139,7 +139,7 @@ async def test_plot_uses_the_chosen_settings(workbook, monkeypatch):
         ({"#scale": "big"}, "multiplier must be a number"),
         ({"#field": "512, 1024"}, "three numbers"),
         ({"arrows": "strains"}, "Enter the field size"),
-        ({"arrows": "none", "wireframe": False}, "Choose arrows, the mesh, or both."),
+        ({"arrows": "none", "wireframe": False}, "Choose arrows, the mesh or a"),
     ],
 )
 async def test_invalid_plot_settings_are_explained(workbook, settings, message):
@@ -172,3 +172,32 @@ async def test_saving_a_gif(workbook):
     gif = source.parent / "uniaxial_output" / "img" / "strains_mesh_Before.gif"
     with Image.open(gif) as img:
         assert img.n_frames == 36
+
+
+async def test_colour_settings_reach_the_plot_and_the_heat_map(workbook):
+    source = workbook("random")
+    app = TdsmApp(source)
+    async with app.run_test(size=(140, 50)) as pilot:
+        await settle(app, pilot)
+        assert app.plot_options().tint is False
+
+        app.query_one("#tint", Select).value = "volume"
+        app.query_one("#tint_normalised", Switch).value = False
+        assert app.plot_options().palette == "magenta-green"  # the default
+        app.query_one("#palette", Select).value = "red-green"
+        app.query_one("#sheet", Select).value = "After"
+        options = app.plot_options()
+        assert (options.tint, options.tint_data) == (True, "volume")
+        assert (options.tint_normalised, options.palette) == (False, "red-green")
+
+        # a triangle colour alone is something to draw
+        app.query_one("#arrows", Select).value = "none"
+        app.query_one("#wireframe", Switch).value = False
+        assert app.plot_options() is not None
+
+        await pilot.press("h")
+        await pilot.pause()
+
+    image = source.parent / "random_output" / "img" / "volume_heat_map_After.png"
+    with Image.open(image) as img:
+        assert img.format == "PNG"

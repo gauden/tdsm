@@ -160,3 +160,38 @@ def test_bare_command_opens_the_app(monkeypatch):
 
     assert CliRunner().invoke(main, []).exit_code == 0
     assert len(started) == 1 and started[0].source is None
+
+
+def test_tinted_plot_and_heat_map(workbook):
+    source = workbook("random")
+
+    result = run(
+        source,
+        "--tint",
+        "--tint_data=edge",
+        "--tint_values=raw",
+        "--palette=red-green",
+        "--wireframe",
+        "--anim=tinted",
+        "--heatmap=edge_map",
+        "--no-show",
+    )
+
+    assert result.exit_code == 0, result.output
+    images = source.parent / "random_output" / "img"
+    with Image.open(images / "tinted.gif") as img:
+        assert img.n_frames == 36
+    with Image.open(images / "edge_map.png") as img:
+        assert img.format == "PNG"
+
+
+def test_heat_map_alone_needs_no_other_plot(workbook, monkeypatch):
+    opened = []
+    monkeypatch.setattr("tdsm.cli.plt.show", lambda: opened.append(True))
+    source = workbook("uniaxial")
+
+    result = run(source, "--heatmap=area")
+
+    assert result.exit_code == 0, result.output
+    assert (source.parent / "uniaxial_output" / "img" / "area.png").exists()
+    assert opened  # the map is shown unless --no-show is given
