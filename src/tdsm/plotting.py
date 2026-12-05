@@ -1,5 +1,6 @@
 """3D plots of displacement and strain."""
 
+from dataclasses import dataclass
 from io import BytesIO
 from pathlib import Path
 
@@ -46,55 +47,98 @@ def arrows(
     return analysis.positions("After"), components.to_numpy()
 
 
+@dataclass(frozen=True)
+class PlotOptions:
+    """What to draw. Shared by the command line and the interactive app."""
+
+    sheet: str = "Before"
+    """The sheet whose positions the wireframe is drawn at."""
+    quiver: bool = False
+    quiver_data: str = "orig"
+    masking: int | None = None
+    """Draw only this many arrows, chosen at random using `seed`."""
+    scale: float = 1.0
+    """Multiplies the length of the arrows."""
+    seed: int = 1234
+    wireframe: bool = False
+    field: tuple[float, float, float] | None = None
+    """Size of the microscope field; needed to draw strains."""
+
+    def __post_init__(self) -> None:
+        if self.quiver and self.quiver_data == "strains" and self.field is None:
+            raise ValueError("The size of the field is needed to draw strains.")
+        if self.quiver_data not in ARROW_DATA:
+            raise ValueError(f"Arrow data must be one of {ARROW_DATA}.")
+
+
+@dataclass(frozen=True, eq=False)
+class Geometry:
+    """The points and lines of a plot, independent of what draws them."""
+
+    tips: np.ndarray | None
+    """Where each arrow ends, one row per arrow; None without arrows."""
+    components: np.ndarray | None
+    """The x, y, z components of each arrow, before scaling."""
+    segments: np.ndarray | None
+    """The two ends of each edge of the mesh; None without a wireframe."""
+
+
+def geometry(analysis: Analysis, options: PlotOptions) -> Geometry:
+    """Work out the arrows and wireframe that `options` asks for."""
+    tips = components = segments = None
+    if options.quiver:
+        tips, components = arrows(analysis, options.quiver_data, options.field)
+        if options.masking:
+            rng = np.random.default_rng(options.seed)
+            chosen = rng.permutation(len(tips))[: options.masking]
+            tips, components = tips[chosen], components[chosen]
+    if options.wireframe:
+        points = analysis.positions(options.sheet)
+        if options.quiver_data == "orig" and options.sheet == "Before":
+            # move the mesh with the cell nearest the origin, so that it sits
+            # at the tails of the arrows
+            all_tips, all_components = arrows(analysis, "orig")
+            points = all_tips - all_components
+        segments = points[analysis.mesh.edges]
+    return Geometry(tips, components, segments)
+
+
 def draw(
-    analysis: Analysis,
-    *,
-    sheet: str = "Before",
-    quiver: bool = False,
-    quiver_data: str = "orig",
-    masking: int | None = None,
-    scale: float = 1.0,
-    seed: int = 1234,
-    wireframe: bool = False,
-    field: tuple[float, float, float] | None = None,
+    analysis: Analysis, options: PlotOptions, figure: Figure | None = None
 ) -> Figure:
     """Draw arrows, the mesh as a wireframe, or both.
 
-    `masking` limits the plot to that many arrows, chosen at random using
-    `seed`. `scale` multiplies the length of the arrows.
+    Without `figure`, a new pyplot figure is made, which `pyplot.show()` will
+    display. Pass a `matplotlib.figure.Figure` to draw off-screen.
     """
-    figure = plt.figure()
+    shapes = geometry(analysis, options)
+    if figure is None:
+        figure = plt.figure()
     ax = figure.add_subplot(projection="3d")
     for axis in "xyz":
         getattr(ax, f"set_{axis}label")(axis)
         getattr(ax, f"set_{axis}ticks")([])
 
-    if quiver:
-        tips, components = arrows(analysis, quiver_data, field)
-        if masking:
-            chosen = np.random.default_rng(seed).permutation(len(tips))[:masking]
-            tips, components = tips[chosen], components[chosen]
+    if shapes.tips is not None:
         ax.quiver(
-            *tips.T, *components.T, length=scale, pivot="tip", lw=2, color=ARROW_COLOUR
+            *shapes.tips.T,
+            *shapes.components.T,
+            length=options.scale,
+            pivot="tip",
+            lw=2,
+            color=ARROW_COLOUR,
         )
         # the same range on every axis, centred on the arrow tips
-        centre = tips.mean(axis=0)
-        half_range = np.ptp(tips, axis=0).max() / 2
+        centre = shapes.tips.mean(axis=0)
+        half_range = np.ptp(shapes.tips, axis=0).max() / 2
         for axis, middle in zip("xyz", centre, strict=True):
             getattr(ax, f"set_{axis}lim")(middle - half_range, middle + half_range)
 
-    if wireframe:
-        points = analysis.positions(sheet)
-        if quiver_data == "orig" and sheet == "Before":
-            # move the mesh with the cell nearest the origin, so that it sits
-            # at the tails of the arrows
-            tips, components = arrows(analysis, "orig")
-            points = tips - components
-        segments = points[analysis.mesh.edges]
+    if shapes.segments is not None:
         ax.add_collection3d(
-            Line3DCollection(segments, colors=WIREFRAME_COLOUR, alpha=0.3)
+            Line3DCollection(shapes.segments, colors=WIREFRAME_COLOUR, alpha=0.3)
         )
-        ax.auto_scale_xyz(*points.T)
+        ax.auto_scale_xyz(*shapes.segments.reshape(-1, 3).T)
 
     return figure
 

@@ -19,7 +19,8 @@ The method is described in SI Appendix sections 2 and 3 of that paper.
 Version 2 runs on current Python and corrects two measures: area strain and
 volume strain. All other values are the same as in the published version. See
 [Changes from the published version](#changes-from-the-published-version).
-Version 2.1 reorganised the code without changing any result.
+Version 2.1 reorganised the code without changing any result, and version 2.2
+added the interactive app.
 
 - The tag `v1.1.0` marks a port to current Python that computes exactly the
   same values as the published version.
@@ -55,7 +56,7 @@ changed since 2015, so images are not pixel-identical to the originals.
 ## Requirements and installation
 
 Python 3.14 or later. Dependencies (numpy, scipy, pandas 3, matplotlib,
-openpyxl, click, Pillow) are declared in `pyproject.toml` and pinned in
+openpyxl, click, Pillow, Textual) are declared in `pyproject.toml` and pinned in
 `uv.lock`.
 
 With [uv](https://docs.astral.sh/uv/), from a clone of this repository:
@@ -85,15 +86,51 @@ ImageJ 3D Object Counter, and the image stacks were registered before export.
 
 ## Usage
 
+There are two ways to use TDSM: an interactive app in the terminal, and a
+command for scripts.
+
+### Interactive app
+
 ```bash
-uv run tdsm path/to/points.xlsx
+uv run tdsm
+```
+
+![The TDSM app showing summary statistics for a workbook](docs/tui.svg)
+
+Choose a workbook in the list on the left, or start the app on one with
+`uv run tdsm tui path/to/points.xlsx`. The analysis runs when the workbook
+is opened.
+
+- **Summary** shows, for each main measure, how many values there are, their
+  mean, standard deviation, minimum, median and maximum, and a small bar
+  chart of how they are spread.
+- The other tabs show each result table in full. Arrow keys scroll.
+- **Plot** settings on the left choose what the arrows show, where the mesh
+  is drawn, how many arrows to draw and how long they are.
+- Nothing is written to disk until you save.
+
+| Key | Action |
+|---|---|
+| `o` | Type the path of a workbook |
+| `s` | Save the results workbook |
+| `p` | Show the plot in a window; close the window to return |
+| `g` | Save the plot as a rotating GIF |
+| `q` | Quit |
+
+The keys work when the cursor is not in a text box; press Tab to leave one.
+The buttons on the left do the same things.
+
+### Command for scripts
+
+```bash
+uv run tdsm run path/to/points.xlsx
 ```
 
 This runs the analysis and writes the results workbook. Adding `--quiver` or
 `--wireframe` also opens an interactive 3D plot.
 
 ```bash
-uv run tdsm path/to/points.xlsx --wireframe --quiver --plot="Before" --masking=100 --scale=5 --quiver_data="means" --anim="BeforeMeans"
+uv run tdsm run path/to/points.xlsx --wireframe --quiver --plot="Before" --masking=100 --scale=5 --quiver_data="means" --anim="BeforeMeans" --no-show
 ```
 
 | Option | Default | Meaning |
@@ -106,7 +143,11 @@ uv run tdsm path/to/points.xlsx --wireframe --quiver --plot="Before" --masking=1
 | `--seed` | 1234 | Random seed for that choice |
 | `--scale` | 1.0 | Arrow length multiplier |
 | `--anim` | none | File name for a rotating animated GIF of the plot |
+| `--show` / `--no-show` | `--show` | Whether to open the plot in a window. Use `--no-show` with `--anim` to write the GIF without stopping |
 | `--dim` | none | Size of the imaged field as `"x, y, z"`, for example `"512, 1024, 20"`. Needed only with `--quiver_data=strains`, where it sets the length of the arrows |
+
+`tdsm path/to/points.xlsx ...`, the form used before version 2.2, still works
+and means the same as `tdsm run`.
 
 ### From Python
 

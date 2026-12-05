@@ -9,6 +9,8 @@ from tdsm import plotting
 from tdsm.analysis import analyse_workbook
 from tdsm.workbook import WorkbookError, image_path, results_path, write_results
 
+SOURCE = click.Path(exists=True, dir_okay=False, path_type=Path)
+
 
 def _parse_field(
     ctx: click.Context, param: click.Parameter, value: str | None
@@ -24,8 +26,39 @@ def _parse_field(
     return x, y, z
 
 
-@click.command()
-@click.argument("source", type=click.Path(exists=True, dir_okay=False, path_type=Path))
+class _Group(click.Group):
+    """`tdsm points.xlsx ...` is read as `tdsm run points.xlsx ...`, the form
+    of the command before version 2.2."""
+
+    def parse_args(self, ctx: click.Context, args: list[str]) -> list[str]:
+        if args and args[0] not in self.commands and not args[0].startswith("-"):
+            args = ["run", *args]
+        return super().parse_args(ctx, args)
+
+
+@click.group(cls=_Group, invoke_without_command=True)
+@click.version_option(package_name="tdsm")
+@click.pass_context
+def main(ctx: click.Context) -> None:
+    """Measure tissue deformation from matched 3D cell positions.
+
+    Without a command, the interactive app is opened.
+    """
+    if ctx.invoked_subcommand is None:
+        ctx.invoke(tui)
+
+
+@main.command()
+@click.argument("source", type=SOURCE, required=False)
+def tui(source: Path | None) -> None:
+    """Open the interactive app, on the workbook at SOURCE if one is given."""
+    from tdsm.tui import TdsmApp
+
+    TdsmApp(source).run()
+
+
+@main.command()
+@click.argument("source", type=SOURCE)
 @click.option(
     "--dim",
     callback=_parse_field,
@@ -71,9 +104,15 @@ def _parse_field(
 @click.option(
     "--anim",
     metavar="NAME",
-    help="Also save the plot as a rotating animated GIF with this name.",
+    help="Save the plot as a rotating animated GIF with this name.",
 )
-def main(
+@click.option(
+    "--show/--no-show",
+    default=True,
+    show_default=True,
+    help="Open the plot in a window. Use --no-show in scripts.",
+)
+def run(
     source: Path,
     dim: tuple[float, float, float] | None,
     plot: str,
@@ -84,16 +123,28 @@ def main(
     seed: int,
     wireframe: bool,
     anim: str | None,
+    show: bool,
 ) -> None:
-    """Measure tissue deformation from the workbook at SOURCE.
+    """Analyse the workbook at SOURCE and write the results workbook.
 
     SOURCE is an Excel workbook with sheets named Before and After, each
     listing a cell id and its x, y and z position. The results are written to
     a workbook in a folder beside it. With --quiver or --wireframe, a plot is
-    shown as well.
+    drawn as well.
     """
-    if quiver and quiver_data == "strains" and dim is None:
-        raise click.UsageError("--quiver_data=strains needs --dim.")
+    try:
+        options = plotting.PlotOptions(
+            sheet=plot,
+            quiver=quiver,
+            quiver_data=quiver_data,
+            masking=masking,
+            scale=scale,
+            seed=seed,
+            wireframe=wireframe,
+            field=dim,
+        )
+    except ValueError:
+        raise click.UsageError("--quiver_data=strains needs --dim.") from None
 
     try:
         analysis = analyse_workbook(source)
@@ -105,19 +156,10 @@ def main(
 
     if not (quiver or wireframe):
         return
-    figure = plotting.draw(
-        analysis,
-        sheet=plot,
-        quiver=quiver,
-        quiver_data=quiver_data,
-        masking=masking,
-        scale=scale,
-        seed=seed,
-        wireframe=wireframe,
-        field=dim,
-    )
+    figure = plotting.draw(analysis, options)
     if anim:
         gif = plotting.save_spin(figure, image_path(source, anim))
         click.echo(f"Animation written to {gif}")
-    click.echo("Showing the plot. Close its window to finish.")
-    plt.show()
+    if show:
+        click.echo("Showing the plot. Close its window to finish.")
+        plt.show()

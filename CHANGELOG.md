@@ -1,5 +1,22 @@
 # Changelog
 
+## 2.2.0
+
+An interactive terminal app. No computed value changes.
+
+- `tdsm` with no arguments, or `tdsm tui [SOURCE]`, opens an app built with
+  Textual: choose a workbook, read summary statistics and every result
+  table, set up a plot, and save the results workbook or a GIF.
+- The scriptable command is now `tdsm run SOURCE ...`. The earlier form,
+  `tdsm SOURCE ...`, still works.
+- `tdsm run` gains `--no-show`, which draws and saves a plot without opening
+  a window, and `tdsm --version`.
+- `tdsm.summary.summarise(analysis)` gives the summary statistics as a
+  DataFrame.
+- `tdsm.plotting.geometry` returns the arrows and mesh lines of a plot
+  separately from drawing them, and plot settings are held in `PlotOptions`.
+- New dependency: Textual.
+
 ## 2.1.0
 
 The code was reorganised and simplified. No computed value changes.

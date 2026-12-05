@@ -23,7 +23,7 @@ EXPECTED_SHEETS = [
 
 
 def run(*args):
-    return CliRunner().invoke(main, [str(arg) for arg in args])
+    return CliRunner().invoke(main, ["run", *(str(arg) for arg in args)])
 
 
 def test_analysis_writes_results_workbook(workbook, analyse):
@@ -129,3 +129,34 @@ def test_bad_workbook_is_reported_without_traceback(workbook):
 
     assert result.exit_code == 1
     assert "no sheet named After" in result.output
+
+
+def test_command_without_run_is_read_as_run(workbook):
+    """The form of the command before version 2.2."""
+    source = workbook("random")
+
+    result = CliRunner().invoke(main, [str(source), "--wireframe", "--no-show"])
+
+    assert result.exit_code == 0, result.output
+    assert (source.parent / "random_output" / "data" / "random_results.xlsx").exists()
+
+
+def test_no_show_draws_without_opening_a_window(workbook, monkeypatch):
+    opened = []
+    monkeypatch.setattr("tdsm.cli.plt.show", lambda: opened.append(True))
+    source = workbook("uniaxial")
+
+    assert run(source, "--wireframe", "--anim=mesh", "--no-show").exit_code == 0
+    assert not opened
+    assert (source.parent / "uniaxial_output" / "img" / "mesh.gif").exists()
+
+    assert run(source, "--wireframe").exit_code == 0
+    assert opened
+
+
+def test_bare_command_opens_the_app(monkeypatch):
+    started = []
+    monkeypatch.setattr("tdsm.tui.TdsmApp.run", lambda self: started.append(self))
+
+    assert CliRunner().invoke(main, []).exit_code == 0
+    assert len(started) == 1 and started[0].source is None
