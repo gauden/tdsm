@@ -5,28 +5,17 @@ import matplotlib
 
 matplotlib.use("Agg")
 
-import pytest  # noqa: E402
+import pytest
 
-from tdsm.data_manager import DataManager  # noqa: E402
+from tdsm import Analysis, analyse_workbook
 
 TESTS = Path(__file__).parent
 FIXTURES = TESTS / "fixtures"
 GOLDEN = TESTS / "golden"
-DIM = "512, 1024, 20"
 
 
 @pytest.fixture
-def isolated_home(tmp_path, monkeypatch):
-    """Keep the ~/.tdsm settings file out of the real home directory."""
-    home = tmp_path / "home"
-    home.mkdir()
-    monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setenv("USERPROFILE", str(home))
-    return home
-
-
-@pytest.fixture
-def workbook(tmp_path, isolated_home):
+def workbook(tmp_path):
     """Return a function that copies a fixture workbook to a scratch folder."""
 
     def _copy(name: str) -> Path:
@@ -38,11 +27,18 @@ def workbook(tmp_path, isolated_home):
     return _copy
 
 
-@pytest.fixture
-def analyse(workbook):
-    """Return a function that runs the analysis on a named fixture."""
+@pytest.fixture(scope="session")
+def analyse():
+    """Return a function that runs the analysis on a named fixture.
 
-    def _run(name: str) -> DataManager:
-        return DataManager(str(workbook(name)), dim=DIM)
+    Results are kept for the whole test run; an Analysis is not modified by
+    reading it.
+    """
+    done: dict[str, Analysis] = {}
+
+    def _run(name: str) -> Analysis:
+        if name not in done:
+            done[name] = analyse_workbook(FIXTURES / f"{name}.xlsx")
+        return done[name]
 
     return _run

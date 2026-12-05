@@ -1,92 +1,123 @@
-#! /usr/bin/env python
-# -*- coding: utf-8 -*-
+"""The `tdsm` command."""
 
-# Copyright (c) Gauden Galea  <gaudenmails@gmail.com>.
-# Distributed under the terms of the Modified BSD License.
+from pathlib import Path
 
 import click
+import matplotlib.pyplot as plt
 
-from tdsm.data_manager import DataManager
-from tdsm.visuals import Plot
+from tdsm import plotting
+from tdsm.analysis import analyse_workbook
+from tdsm.workbook import WorkbookError, image_path, results_path, write_results
 
 
-def _extract_hilights(hilite):
-    hilite = [s.strip() for s in hilite.split(',')]
-    lyst = []
+def _parse_field(
+    ctx: click.Context, param: click.Parameter, value: str | None
+) -> tuple[float, float, float] | None:
+    if not value:
+        return None
     try:
-        lyst = [int(s) for s in hilite]
+        x, y, z = (float(part) for part in value.split(","))
     except ValueError:
-        _ = ('\nInvalid list submitted; "{}" is not a list of numbers.\n'
-             'Only accepting a comma-separated list of integers.\n'
-             'Turning highlights off.')
-        click.echo(_.format(', '.join(hilite)))
-    return lyst
+        raise click.BadParameter(
+            f'"{value}" is not three comma-separated numbers such as "512, 1024, 20".'
+        ) from None
+    return x, y, z
+
 
 @click.command()
-@click.option('--plot', default='', type=str,
-              help='Name of worksheet to be plotted.')
-@click.option('--dim', default='',
-              help='Specifies the x, y, and z lengths of the '
-                   'microscope field. Mandatory parameter, '
-                   'program will exit if this is not provided. Should be '
-                   'a comma-separated list of the form: "512, 1024, 20"')
-@click.option('--neighbour', default='', type=str,
-              help=('If not set, defaults to tetrahedron plot. Otherwise '
-                    'displays triangle plot. In that case, NEIGHBOUR can '
-                    'take values `edge` or `vertex` and this determines '
-                    'how neighbouring triangles are selected.'))
-@click.option('--hilite', default='',
-              help=('If `NEIGHBOUR` is not set, `HILITE` contains a list '
-                    'of tetrahedra to be highlighted in the plot. '
-                    'Enter comma-separated string e.g. "7, 20, 32" '
-                    'listing the indices of the desired tetrahedra. '
-                    'If `NEIGHBOUR` is set, then `HILITE` should contain '
-                    'just one index of one triangle to be highlighted, '
-                    'e.g. "12".'))
-@click.option('--quiver', is_flag=True, default=False,
-              help='Flags whether a quiver layer is overlaid on the plot. '
-                   'If `--quiver` is not set, centroids are marked by '
-                   'circles.')
-@click.option('--quiver_data', default='orig',
-              help='Choose which dataset to use for arrows in quiver. '
-                   'If "orig" is set, plot displacement relative to '
-                   'the centroid closest to the origin. If "means", then '
-                   'plot mean displacement. If "strains", then '
-                   'plot normalised strains for each triangle.')
-@click.option('--masking', default=None, type=int,
-              help='Only used on quiver plots. Specifies the number '
-                   'of arrows to be drawn.')
-@click.option('--scale', default=1.0,
-              help='Only used on quiver plots. Specifies the relative unit '
-                   'of the arrows in relation to the units of the data.')
-@click.option('--seed', default=1234,
-              help='Set the seed for random number generator in plots '
-                   'where random data points are being plotted.')
-@click.option('--wireframe', is_flag=True,
-              help='Draw the wireframe between arrows in quiver '
-                   'plots.')
-@click.option('--anim', default='',
-              help='Set filename for animated GIF of the plot.')
-@click.argument('source')
-def analyze(plot, neighbour, hilite, source,
-            quiver, quiver_data, dim, masking, scale, seed,
-            wireframe, anim):
-    """Read in coordinates from spreadsheet at SOURCE and
-    conduct numerical and visual analysis."""
+@click.argument("source", type=click.Path(exists=True, dir_okay=False, path_type=Path))
+@click.option(
+    "--dim",
+    callback=_parse_field,
+    help="The x, y and z lengths of the microscope field, as a comma-separated "
+    'list such as "512, 1024, 20". Only needed with --quiver_data=strains, '
+    "where it sets the length of the arrows.",
+)
+@click.option(
+    "--plot",
+    type=click.Choice(["Before", "After"]),
+    default="Before",
+    show_default=True,
+    help="The worksheet whose positions the wireframe is drawn at.",
+)
+@click.option("--quiver", is_flag=True, help="Draw arrows.")
+@click.option(
+    "--quiver_data",
+    type=click.Choice(plotting.ARROW_DATA),
+    default="orig",
+    show_default=True,
+    help='What the arrows show. "orig": displacement of each cell relative to '
+    'the cell nearest the origin. "means": displacement relative to the mean '
+    'position. "strains": normalised strain of each triangle.',
+)
+@click.option(
+    "--masking",
+    type=click.IntRange(min=1),
+    help="Draw only this many arrows, chosen at random.",
+)
+@click.option(
+    "--scale",
+    default=1.0,
+    show_default=True,
+    help="Multiply the length of the arrows by this number.",
+)
+@click.option(
+    "--seed",
+    default=1234,
+    show_default=True,
+    help="Seed for the random choice of arrows made by --masking.",
+)
+@click.option("--wireframe", is_flag=True, help="Draw the edges of the mesh.")
+@click.option(
+    "--anim",
+    metavar="NAME",
+    help="Also save the plot as a rotating animated GIF with this name.",
+)
+def main(
+    source: Path,
+    dim: tuple[float, float, float] | None,
+    plot: str,
+    quiver: bool,
+    quiver_data: str,
+    masking: int | None,
+    scale: float,
+    seed: int,
+    wireframe: bool,
+    anim: str | None,
+) -> None:
+    """Measure tissue deformation from the workbook at SOURCE.
 
-    dm = DataManager(source, dim)
-    dm.save()  # save as a series of Excel worksheets
+    SOURCE is an Excel workbook with sheets named Before and After, each
+    listing a cell id and its x, y and z position. The results are written to
+    a workbook in a folder beside it. With --quiver or --wireframe, a plot is
+    shown as well.
+    """
+    if quiver and quiver_data == "strains" and dim is None:
+        raise click.UsageError("--quiver_data=strains needs --dim.")
 
-    if quiver or wireframe:
-        highlights = _extract_hilights(hilite) if hilite else ''
-        viz = Plot(dm=dm, sheet=plot,
-                   neighbour=neighbour, highlights=highlights,
-                   quiver=quiver, quiver_data=quiver_data,
-                   masking=masking, scale=scale,
-                   seed=seed, wireframe=wireframe, anim=anim)
-        viz.show()
-    click.echo('\nReference paths for project: {}\n'.format(dm.pm))
+    try:
+        analysis = analyse_workbook(source)
+    except (WorkbookError, ValueError) as error:
+        raise click.ClickException(str(error)) from error
 
+    target = write_results(analysis, results_path(source))
+    click.echo(f"Results written to {target}")
 
-if __name__ == '__main__':
-    analyze()
+    if not (quiver or wireframe):
+        return
+    figure = plotting.draw(
+        analysis,
+        sheet=plot,
+        quiver=quiver,
+        quiver_data=quiver_data,
+        masking=masking,
+        scale=scale,
+        seed=seed,
+        wireframe=wireframe,
+        field=dim,
+    )
+    if anim:
+        gif = plotting.save_spin(figure, image_path(source, anim))
+        click.echo(f"Animation written to {gif}")
+    click.echo("Showing the plot. Close its window to finish.")
+    plt.show()

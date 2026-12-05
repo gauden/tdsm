@@ -16,9 +16,10 @@ The method is described in SI Appendix sections 2 and 3 of that paper.
 
 ## Status of this repository
 
-Version 2.0 runs on current Python and corrects two measures: area strain and
+Version 2 runs on current Python and corrects two measures: area strain and
 volume strain. All other values are the same as in the published version. See
 [Changes from the published version](#changes-from-the-published-version).
+Version 2.1 reorganised the code without changing any result.
 
 - The tag `v1.1.0` marks a port to current Python that computes exactly the
   same values as the published version.
@@ -27,8 +28,10 @@ volume strain. All other values are the same as in the published version. See
   `termui.py` are byte-identical to Datasets S1–S5 of the paper.
 - Commits before that tag are the development history from August–September
   2015.
-- `prototypes/` holds exploratory notebooks from development. They are not part
-  of the published code and have not been ported.
+- Exploratory notebooks (`prototypes/`) and `termui.py`, a demonstration
+  script for the Click library that was among the published files but not
+  used by TDSM, were removed in version 2.1. Both are in the history up to
+  the tag `v2.0.0`.
 
 ### How the results are checked
 
@@ -42,6 +45,9 @@ volume strain is compared with the absolute value of the current one.
 
 The corrected area and volume strains are checked against values worked out
 by hand for a uniform stretch, a rotation and a cube doubling in size.
+
+The same checks run on every push with GitHub Actions
+(`.github/workflows/ci.yml`), together with `ruff` for style.
 
 Plots are checked only for running without error. Matplotlib's 3D drawing has
 changed since 2015, so images are not pixel-identical to the originals.
@@ -62,7 +68,7 @@ uv sync
 uv run pytest
 ```
 
-ImageMagick is no longer needed: animated GIFs are now written with Pillow.
+ImageMagick is not needed: animated GIFs are written with Pillow.
 
 ## Input
 
@@ -80,19 +86,18 @@ ImageJ 3D Object Counter, and the image stacks were registered before export.
 ## Usage
 
 ```bash
-uv run tdsm path/to/points.xlsx --dim="512, 1024, 20"
+uv run tdsm path/to/points.xlsx
 ```
 
 This runs the analysis and writes the results workbook. Adding `--quiver` or
 `--wireframe` also opens an interactive 3D plot.
 
 ```bash
-uv run tdsm path/to/points.xlsx --dim="512, 1024, 20" --wireframe --quiver --plot="Before" --masking=100 --scale=5 --quiver_data="means" --anim="BeforeMeans"
+uv run tdsm path/to/points.xlsx --wireframe --quiver --plot="Before" --masking=100 --scale=5 --quiver_data="means" --anim="BeforeMeans"
 ```
 
 | Option | Default | Meaning |
 |---|---|---|
-| `--dim` | none (required) | Size of the imaged field as `"x, y, z"`. Used only to scale strain arrows in plots |
 | `--quiver` | off | Draw arrows |
 | `--quiver_data` | `orig` | What the arrows show: `orig` (displacement relative to the point nearest the origin), `means` (displacement relative to the mean position) or `strains` (normalised x/y/z strain of each triangle) |
 | `--wireframe` | off | Draw the triangulation |
@@ -101,7 +106,22 @@ uv run tdsm path/to/points.xlsx --dim="512, 1024, 20" --wireframe --quiver --plo
 | `--seed` | 1234 | Random seed for that choice |
 | `--scale` | 1.0 | Arrow length multiplier |
 | `--anim` | none | File name for a rotating animated GIF of the plot |
-| `--neighbour`, `--hilite` | | Accepted but have no effect in this version |
+| `--dim` | none | Size of the imaged field as `"x, y, z"`, for example `"512, 1024, 20"`. Needed only with `--quiver_data=strains`, where it sets the length of the arrows |
+
+### From Python
+
+```python
+import tdsm
+
+analysis = tdsm.analyse_workbook("path/to/points.xlsx")
+analysis.areas.area_strain.describe()
+tdsm.write_results(analysis, "results.xlsx")
+```
+
+`analysis` holds each table as a pandas DataFrame: `strain`, `shear`,
+`lengths`, `edges`, `areas`, `volumes`, `displacement_origin` and
+`displacement_mean`. `tdsm.analyse(before, after)` takes two DataFrames
+directly.
 
 ## Output
 
@@ -109,10 +129,14 @@ For an input `points.xlsx`, everything is written beside it in
 `points_output/`:
 
 - `data/points_results.xlsx` — the results workbook
-- `img/` — animated GIFs, with the individual frames (PNG) under `tmp/`
-- `.cache-v2/` — pickled intermediate tables (see Limitations)
+- `img/` — animated GIFs
 
-The results workbook contains copies of the input sheets and these sheets:
+Nothing is written anywhere else, and every run recomputes from the input
+workbook.
+
+The results workbook contains copies of the input sheets and these sheets.
+Triangles, edges and tetrahedra are labelled by the row numbers of their
+cells in the `Before` sheet, counting from 0, and listed in that order.
 
 | Sheet | One row per | Content |
 |---|---|---|
@@ -173,20 +197,12 @@ use version 1.1.0 (Python 3) or the tag `published-pnas-2017` (Python 2.7).
 
 ## Limitations to be aware of
 
-- **Results are cached and the cache is never invalidated.** If
-  `points_output/.cache-v2/` exists, tables are loaded from it, including the
-  input data. After changing the input workbook, delete that folder before
-  running again.
 - **Volumes are unsigned.** A tetrahedron that turns inside out between
   `Before` and `After` is not detected; its volume strain is calculated from
   the two absolute volumes.
 - **Bounding-box strains and shear depend on orientation.** A rotation of the
   tissue changes them even when no deformation has occurred.
 - **Sheet names are fixed** as `Before` and `After`.
-- **A settings file is written** to `~/.tdsm/config.json` on each run.
-- **`termui.py` is not used by TDSM.** It was among the published files, and
-  is kept for that reason. It is a demonstration script for the Click library's
-  terminal helpers.
 - **Only synthetic test data is included.** No workbook from the paper's
   experiments is in the repository.
 

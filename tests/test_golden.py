@@ -7,13 +7,12 @@ from the two deliberate changes made in version 2.0 (see `as_published`).
 
 Rows are matched on the shape they describe (triangle, edge, tetrahedron or
 point id), not on row position: the published code's row order depended on
-Python 2 dict ordering.
+Python 2 dict ordering, and rows are now in order of vertex index.
 """
 
 import numpy as np
 import pandas as pd
 import pytest
-
 from conftest import GOLDEN
 
 # The cube's eight corners lie on one sphere, so its Delaunay triangulation is
@@ -21,16 +20,16 @@ from conftest import GOLDEN
 # analytical tests instead.
 SCENARIOS = ["uniaxial", "rotation", "uniaxial_rotation", "random"]
 
-# table name -> (DataManager attribute, key column or None for the index)
+# table name -> (Analysis attribute, key column or None for the index)
 TABLES = {
-    "Strain": ("strains_df", "triangles"),
-    "Shear": ("shear_df", "triangles"),
-    "Lengths": ("lengths_df", "triangles"),
-    "Edges": ("edges_df", "edges"),
-    "Areas": ("areas_df", "triangles"),
-    "Volumes": ("volumes_df", "tetras"),
-    "Displacement_Origin": ("displace_df_orig", None),
-    "Displacement_Mean": ("displace_df_mean", None),
+    "Strain": ("strain", "triangles"),
+    "Shear": ("shear", "triangles"),
+    "Lengths": ("lengths", "triangles"),
+    "Edges": ("edges", "edges"),
+    "Areas": ("areas", "triangles"),
+    "Volumes": ("volumes", "tetras"),
+    "Displacement_Origin": ("displacement_origin", None),
+    "Displacement_Mean": ("displacement_mean", None),
 }
 
 
@@ -64,9 +63,7 @@ def as_published(table: str, df: pd.DataFrame) -> pd.DataFrame:
     Volumes: the published volume strain was an absolute value.
     """
     if table == "Areas":
-        return df.drop(
-            columns=["After", "area_strain", "norm_area_strain"]
-        ).rename(
+        return df.drop(columns=["After", "area_strain", "norm_area_strain"]).rename(
             columns={
                 "Before": "areas",
                 "mean_edge_strain": "mean_area_strain",
@@ -81,34 +78,23 @@ def as_published(table: str, df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
-@pytest.fixture(scope="module")
-def results():
-    cache = {}
-
-    def _get(analyse, scenario):
-        if scenario not in cache:
-            cache[scenario] = analyse(scenario)
-        return cache[scenario]
-
-    return _get
-
-
 @pytest.mark.parametrize("scenario", SCENARIOS)
 @pytest.mark.parametrize("table", TABLES)
-def test_matches_published_version(scenario, table, analyse, results):
+def test_matches_published_version(scenario, table, analyse):
     attribute, key = TABLES[table]
-    dm = results(analyse, scenario)
+    dm = analyse(scenario)
 
     actual = as_published(table, keyed(getattr(dm, attribute).copy(), key))
-    expected = keyed(
-        pd.read_csv(GOLDEN / scenario / f"{table}.csv", index_col=0), key
-    )
+    expected = keyed(pd.read_csv(GOLDEN / scenario / f"{table}.csv", index_col=0), key)
 
     assert list(actual.index) == list(expected.index)
     assert sorted(actual.columns) == sorted(expected.columns)
 
-    numeric = [c for c in expected.columns if expected[c].dtype != object
-               and not pd.api.types.is_string_dtype(expected[c])]
+    numeric = [
+        c
+        for c in expected.columns
+        if expected[c].dtype != object and not pd.api.types.is_string_dtype(expected[c])
+    ]
     assert numeric, "no numeric columns compared"
     np.testing.assert_allclose(
         actual[numeric].to_numpy(dtype=float),
@@ -120,13 +106,11 @@ def test_matches_published_version(scenario, table, analyse, results):
 
 
 @pytest.mark.parametrize("scenario", SCENARIOS)
-def test_normalised_volume_strain_is_signed_neighbour_average(
-    scenario, analyse, results
-):
+def test_normalised_volume_strain_is_signed_neighbour_average(scenario, analyse):
     """`face_neighbour_average` reproduces the published normalised volume
     strain when given absolute strains (test above); given signed strains it
     must reproduce the current column."""
-    volumes = keyed(results(analyse, scenario).volumes_df.copy(), "tetras")
+    volumes = keyed(analyse(scenario).volumes.copy(), "tetras")
 
     np.testing.assert_allclose(
         volumes.norm_volume_strain,

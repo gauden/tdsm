@@ -1,6 +1,6 @@
 [project]
 name = "tdsm"
-version = "2.0.0"
+version = "2.1.0"
 description = "Tissue Deformation and Strain Measurement from matched 3D cell centroids"
 readme = "README.md"
 license = "BSD-3-Clause"
@@ -18,7 +18,7 @@ dependencies = [
 ]
 
 [project.scripts]
-tdsm = "tdsm.cli:analyze"
+tdsm = "tdsm.cli:main"
 
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.8"]
@@ -40,3 +40,8 @@ filterwarnings = [
 
 [tool.ruff]
 line-length = 88
+# Python 2.7 code that produced the reference outputs
+extend-exclude = ["tests/golden/legacy"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "C4", "PTH", "RUF"]

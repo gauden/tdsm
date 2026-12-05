@@ -1,11 +1,11 @@
 """End-to-end runs of the command line, with plots drawn off-screen."""
 
 import pandas as pd
+import pytest
 from click.testing import CliRunner
 from PIL import Image
 
-from conftest import DIM
-from tdsm.cli import analyze
+from tdsm.cli import main
 
 EXPECTED_SHEETS = [
     "Before",
@@ -22,52 +22,66 @@ EXPECTED_SHEETS = [
 ]
 
 
-def test_analysis_writes_results_workbook(workbook):
+def run(*args):
+    return CliRunner().invoke(main, [str(arg) for arg in args])
+
+
+def test_analysis_writes_results_workbook(workbook, analyse):
     source = workbook("random")
 
-    result = CliRunner().invoke(analyze, [str(source), f"--dim={DIM}"])
+    result = run(source)
 
     assert result.exit_code == 0, result.output
     target = source.parent / "random_output" / "data" / "random_results.xlsx"
+    assert str(target) in result.output.replace("\n", "")
     book = pd.read_excel(target, sheet_name=None)
     assert list(book) == EXPECTED_SHEETS
     areas = book["Areas"]
     assert len(areas) == 331
-    assert areas.triangles.iloc[0].startswith("(")
+    assert areas.triangles.iloc[0] == "(0, 3, 9)"
+    # 4 triangles x 3 edges x 2 vertices for each tetrahedron
+    assert len(book["Mapping"]) == 24 * len(book["Volumes"])
+    assert list(book["Mapping"].iloc[1])[1:] == [
+        "(0, 3, 9, 14)",
+        "(0, 3, 9)",
+        "(0, 3)",
+        "(3,)",
+    ]
+    # the workbook holds what the analysis computed
+    pd.testing.assert_series_equal(
+        areas.area_strain,
+        analyse("random").areas.area_strain,
+        check_names=False,
+        check_index=False,
+    )
 
 
-def test_second_run_reuses_cache_and_gives_same_workbook(workbook):
+def test_nothing_else_is_written(workbook, tmp_path):
     source = workbook("random")
-    args = [str(source), f"--dim={DIM}"]
-    target = source.parent / "random_output" / "data" / "random_results.xlsx"
 
-    assert CliRunner().invoke(analyze, args).exit_code == 0
-    first = pd.read_excel(target, sheet_name=None)
-    second_run = CliRunner().invoke(analyze, args)
-    assert second_run.exit_code == 0, second_run.output
-    assert "Strain loaded" in second_run.output
-    second = pd.read_excel(target, sheet_name=None)
+    assert run(source).exit_code == 0
 
-    for sheet in EXPECTED_SHEETS:
-        pd.testing.assert_frame_equal(first[sheet], second[sheet])
+    written = sorted(
+        p.relative_to(tmp_path) for p in tmp_path.rglob("*") if p.is_file()
+    )
+    assert [str(p) for p in written] == [
+        "data/random.xlsx",
+        "data/random_output/data/random_results.xlsx",
+    ]
 
 
 def test_plot_and_animation(workbook):
     source = workbook("uniaxial")
 
-    result = CliRunner().invoke(
-        analyze,
-        [
-            str(source),
-            f"--dim={DIM}",
-            "--quiver",
-            "--wireframe",
-            "--plot=After",
-            "--masking=20",
-            "--scale=2",
-            "--quiver_data=means",
-            "--anim=spin",
-        ],
+    result = run(
+        source,
+        "--quiver",
+        "--wireframe",
+        "--plot=After",
+        "--masking=20",
+        "--scale=2",
+        "--quiver_data=means",
+        "--anim=spin",
     )
 
     assert result.exit_code == 0, result.output
@@ -76,11 +90,42 @@ def test_plot_and_animation(workbook):
         assert img.n_frames == 36
 
 
-def test_strain_quiver(workbook):
-    source = workbook("uniaxial")
+@pytest.mark.parametrize("sheet", ["Before", "After"])
+def test_wireframe_alone(workbook, sheet):
+    result = run(workbook("uniaxial"), "--wireframe", f"--plot={sheet}")
 
-    result = CliRunner().invoke(
-        analyze, [str(source), f"--dim={DIM}", "--quiver", "--quiver_data=strains"]
+    assert result.exit_code == 0, result.output
+
+
+def test_strain_quiver(workbook):
+    result = run(
+        workbook("uniaxial"), "--dim=512, 1024, 20", "--quiver", "--quiver_data=strains"
     )
 
     assert result.exit_code == 0, result.output
+
+
+def test_strain_quiver_needs_field_size(workbook):
+    result = run(workbook("uniaxial"), "--quiver", "--quiver_data=strains")
+
+    assert result.exit_code == 2
+    assert "needs --dim" in result.output
+
+
+def test_bad_field_size_is_reported(workbook):
+    result = run(workbook("uniaxial"), "--dim=512 by 1024")
+
+    assert result.exit_code == 2
+    assert "not three comma-separated numbers" in result.output
+
+
+def test_bad_workbook_is_reported_without_traceback(workbook):
+    source = workbook("random")
+    pd.read_excel(source, sheet_name="Before").to_excel(
+        source, sheet_name="Before", index=False
+    )
+
+    result = run(source)
+
+    assert result.exit_code == 1
+    assert "no sheet named After" in result.output

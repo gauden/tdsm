@@ -1,5 +1,34 @@
 # Changelog
 
+## 2.1.0
+
+The code was reorganised and simplified. No computed value changes.
+
+- The analysis is split into small modules (`mesh`, `measures`, `workbook`,
+  `analysis`, `plotting`, `cli`) and can be used from Python:
+  `tdsm.analyse_workbook(path)`.
+- Neighbour averages are computed with sparse matrices instead of a search
+  per triangle; the test suite runs about six times faster.
+- **No cache.** Every run recomputes from the input workbook, so a changed
+  input can no longer give stale results. `.cache` and `.cache-v2` folders
+  left by earlier versions can be deleted.
+- **No settings file.** `~/.tdsm/config.json` is no longer written or read,
+  and can be deleted. An input file is no longer searched for in a
+  remembered folder.
+- `--dim` is optional. It is needed only with `--quiver_data=strains`.
+- Removed `--neighbour` and `--hilite`, which had no effect.
+- Animation frames are no longer saved as separate PNG files.
+- Rows of the triangle, edge and tetrahedron tables are in order of vertex
+  index, and their `idx` column is the row number.
+- The choice of arrows made by `--masking` differs from earlier versions for
+  the same `--seed`.
+- Input problems are reported as a one-line message: a missing `Before` or
+  `After` sheet, wrong column headings, empty cells, repeated or mismatched
+  ids, non-numeric coordinates, and points that cannot be triangulated.
+- Sheets other than `Before` and `After` are ignored.
+- Removed `termui.py` and `prototypes/`, which were not part of the tool.
+- Added type hints, `ruff` configuration and a GitHub Actions workflow.
+
 ## 2.0.0
 
 Two results change. Everything else is identical to 1.1.0.
