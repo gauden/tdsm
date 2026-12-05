@@ -66,3 +66,11 @@ def test_points_in_one_plane_cannot_be_analysed(workbook):
 
     with pytest.raises(ValueError, match="could not be triangulated"):
         analyse(before.assign(z=0.0), after)
+
+
+def test_file_that_is_not_a_workbook_is_rejected(tmp_path):
+    path = tmp_path / "notes.xlsx"
+    path.write_text("not a spreadsheet")
+
+    with pytest.raises(WorkbookError, match="is not an Excel workbook"):
+        read_workbook(path)

@@ -7,6 +7,7 @@ import matplotlib.pyplot as plt
 
 from tdsm import plotting
 from tdsm.analysis import analyse_workbook
+from tdsm.geometry import ARROW_DATA, PlotOptions
 from tdsm.workbook import WorkbookError, image_path, results_path, write_results
 
 SOURCE = click.Path(exists=True, dir_okay=False, path_type=Path)
@@ -76,7 +77,7 @@ def tui(source: Path | None) -> None:
 @click.option("--quiver", is_flag=True, help="Draw arrows.")
 @click.option(
     "--quiver_data",
-    type=click.Choice(plotting.ARROW_DATA),
+    type=click.Choice(ARROW_DATA),
     default="orig",
     show_default=True,
     help='What the arrows show. "orig": displacement of each cell relative to '
@@ -133,7 +134,7 @@ def run(
     drawn as well.
     """
     try:
-        options = plotting.PlotOptions(
+        options = PlotOptions(
             sheet=plot,
             quiver=quiver,
             quiver_data=quiver_data,

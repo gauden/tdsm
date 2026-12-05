@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TDSM — Tissue Deformation and Strain Measurement</title>
+  <link rel="icon" type="image/svg+xml" href="icon.svg">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="https://pyscript.net/releases/2026.7.3/core.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/plotly.js/2.35.3/plotly.min.js"></script>
+  <script type="module" src="https://pyscript.net/releases/2026.7.3/core.js"></script>
+</head>
+<body>
+  <header>
+    <img src="icon.svg" alt="" width="56" height="56">
+    <div>
+      <h1>TDSM</h1>
+      <p>Tissue Deformation and Strain Measurement from matched 3D cell positions.
+        Your workbook is analysed in this browser tab and is not uploaded anywhere.</p>
+    </div>
+    <nav aria-label="Help">
+      <a href="https://github.com/gauden/tdsm/blob/master/docs/QUICKSTART.md">Quick Start</a>
+      <a href="https://github.com/gauden/tdsm">Source on GitHub</a>
+    </nav>
+  </header>
+
+  <main>
+    <section id="open" class="panel">
+      <label id="drop" for="file">
+        <strong>Choose a workbook</strong> or drop one here
+        <span>An .xlsx file with sheets named Before and After: a cell id in
+          column A, then x, y and z.</span>
+        <input id="file" type="file" accept=".xlsx" disabled>
+      </label>
+      <button id="example" type="button" disabled>Try the example workbook</button>
+      <p id="status" role="status">Loading Python. The first visit takes a little while…</p>
+    </section>
+
+    <section id="results" hidden>
+      <div class="bar">
+        <div>
+          <h2 id="name"></h2>
+          <p id="headline"></p>
+        </div>
+        <button id="download" type="button">Download results workbook</button>
+      </div>
+
+      <nav id="tabs" aria-label="Results"></nav>
+
+      <div id="view-plot" class="view" hidden>
+        <form id="plot-options" class="options">
+          <label>Arrows
+            <select id="arrows">
+              <option value="none">No arrows</option>
+              <option value="orig" selected>Displacement from origin cell</option>
+              <option value="means">Displacement from mean position</option>
+              <option value="strains">Strain of each triangle</option>
+            </select>
+          </label>
+          <label>Mesh
+            <select id="sheet">
+              <option value="none">No mesh</option>
+              <option value="Before" selected>At Before positions</option>
+              <option value="After">At After positions</option>
+            </select>
+          </label>
+          <label>Arrows to draw
+            <input id="masking" type="number" min="1" step="1" placeholder="all">
+          </label>
+          <label>Arrow length ×
+            <input id="scale" type="number" min="0" step="any" value="1">
+          </label>
+          <label>Field size x, y, z
+            <input id="field" type="text" placeholder="512, 1024, 20">
+          </label>
+        </form>
+        <p id="plot-problem" class="problem" hidden></p>
+        <div id="plot"></div>
+      </div>
+
+      <div id="view-table" class="view table-wrap"></div>
+    </section>
+  </main>
+
+  <footer>
+    <p>Method: Galea GL, et al. <i>Proc Natl Acad Sci USA</i> 2017; 114(26):E5177–E5186.
+      <a href="https://doi.org/10.1073/pnas.1700934114">doi:10.1073/pnas.1700934114</a>.
+      <span id="version"></span> MIT licence.</p>
+  </footer>
+
+  <script>
+    // Dropping a file is the same as choosing it.
+    const drop = document.getElementById("drop");
+    const input = document.getElementById("file");
+    for (const type of ["dragenter", "dragover"]) {
+      drop.addEventListener(type, (event) => { event.preventDefault(); drop.classList.add("over"); });
+    }
+    for (const type of ["dragleave", "drop"]) {
+      drop.addEventListener(type, (event) => { event.preventDefault(); drop.classList.remove("over"); });
+    }
+    drop.addEventListener("drop", (event) => {
+      if (input.disabled || !event.dataTransfer.files.length) return;
+      input.files = event.dataTransfer.files;
+      input.dispatchEvent(new Event("change"));
+    });
+  </script>
+  <script type="py" src="main.py" config="pyscript.toml"></script>
+</body>
+</html>

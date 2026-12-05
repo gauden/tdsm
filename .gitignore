@@ -113,3 +113,5 @@ supplementary_data/
 *_output/
 .pytest_cache/
 .ruff_cache/
+_site/
+.claude/

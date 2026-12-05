@@ -1,7 +1,8 @@
 """Reading the input workbook and writing the results workbook."""
 
+import zipfile
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, BinaryIO
 
 import pandas as pd
 
@@ -25,7 +26,11 @@ def read_workbook(path: str | Path) -> tuple[pd.DataFrame, pd.DataFrame]:
     the order of `Before`, so that row i is the same cell in both.
     """
     path = Path(path)
-    with pd.ExcelFile(path) as book:
+    try:
+        book = pd.ExcelFile(path, engine="openpyxl")
+    except (zipfile.BadZipFile, KeyError, ValueError) as error:
+        raise WorkbookError(f"{path.name} is not an Excel workbook (.xlsx).") from error
+    with book:
         missing = [sheet for sheet in SHEETS if sheet not in book.sheet_names]
         if missing:
             raise WorkbookError(
@@ -75,11 +80,17 @@ def image_path(source: str | Path, name: str) -> Path:
     return (source.parent / f"{source.stem}_output" / "img" / name).with_suffix(".gif")
 
 
-def write_results(analysis: Analysis, path: str | Path) -> Path:
-    """Write every table to one workbook, a sheet each."""
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with pd.ExcelWriter(path) as writer:
+def write_results(analysis: Analysis, target: str | Path | BinaryIO) -> Path | None:
+    """Write every table to one workbook, a sheet each.
+
+    `target` is a path, whose folder is made if need be, or an open binary
+    file. Returns the path, or None for an open file.
+    """
+    path = None
+    if isinstance(target, (str, Path)):
+        path = target = Path(target)
+        path.parent.mkdir(parents=True, exist_ok=True)
+    with pd.ExcelWriter(target, engine="openpyxl") as writer:
         for sheet, table in analysis.tables().items():
             # Excel cannot hold tuples; write "(0, 10, 13)" as text
             labels = table.select_dtypes(object).columns

@@ -31,6 +31,7 @@ from textual.widgets import (
 
 from tdsm import plotting
 from tdsm.analysis import Analysis, analyse_workbook
+from tdsm.geometry import PlotOptions
 from tdsm.summary import summarise
 from tdsm.workbook import WorkbookError, image_path, results_path, write_results
 
@@ -281,7 +282,7 @@ class TdsmApp(App[None]):
             target = write_results(self.analysis, results_path(self.source))
             self.notify(str(target), title="Results workbook saved")
 
-    def plot_options(self) -> plotting.PlotOptions | None:
+    def plot_options(self) -> PlotOptions | None:
         """Read the plot settings; None, with a message, if they are not valid."""
 
         def entered(widget_id: str) -> str:
@@ -318,7 +319,7 @@ class TdsmApp(App[None]):
         if problem:
             self.notify(problem, title="Plot settings", severity="error")
             return None
-        return plotting.PlotOptions(
+        return PlotOptions(
             sheet=self.query_one("#sheet", Select).value,
             quiver=arrows != "none",
             quiver_data="orig" if arrows == "none" else arrows,
@@ -355,7 +356,7 @@ class TdsmApp(App[None]):
             self._save_gif(options, image_path(self.source, f"{name}_{options.sheet}"))
 
     @work(thread=True, exclusive=True, group="gif")
-    def _save_gif(self, options: plotting.PlotOptions, target: Path) -> None:
+    def _save_gif(self, options: PlotOptions, target: Path) -> None:
         # a Figure made directly, not through pyplot, can be drawn off the
         # main thread
         figure = plotting.draw(self.analysis, options, Figure())

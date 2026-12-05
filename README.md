@@ -1,4 +1,14 @@
-# TDSM — Tissue Deformation and Strain Measurement
+<p align="center">
+  <img src="docs/icon.svg" width="112" alt="TDSM icon: a mesh of cells with one cell displaced">
+</p>
+
+<h1 align="center">TDSM — Tissue Deformation and Strain Measurement</h1>
+
+<p align="center">
+  <a href="https://gauden.github.io/tdsm/"><b>▶ Open the app in your browser</b></a>
+  &nbsp;·&nbsp;
+  <a href="docs/QUICKSTART.md"><b>Quick Start</b></a>
+</p>
 
 TDSM is a small Python command-line tool that measures tissue deformation from
 the positions of the same cells before and after an event such as a laser
@@ -16,17 +26,19 @@ The method is described in SI Appendix sections 2 and 3 of that paper.
 
 ## Status of this repository
 
-Version 2 runs on current Python and corrects two measures: area strain and
+Version 2 runs on current Python and updates two measures: area strain and
 volume strain. All other values are the same as in the published version. See
 [Changes from the published version](#changes-from-the-published-version).
-Version 2.1 reorganised the code without changing any result, and version 2.2
-added the interactive app.
+Version 2.1 reorganised the code without changing any result, version 2.2
+added the interactive terminal app, and version 2.3 added the browser app.
 
 - The tag `v1.1.0` marks a port to current Python that computes exactly the
   same values as the published version.
 - The tag `published-pnas-2017` marks the published version (Python 2.7). In
   that commit `LICENSE`, `data_manager.py`, `tdsm.py`, `visuals.py` and
-  `termui.py` are byte-identical to Datasets S1–S5 of the paper.
+  `termui.py` are byte-identical to Datasets S1–S5 of the paper. That
+  version was published under the Modified BSD licence; see
+  [Licence](#licence).
 - Commits before that tag are the development history from August–September
   2015.
 - Exploratory notebooks (`prototypes/`) and `termui.py`, a demonstration
@@ -44,11 +56,16 @@ values are compared with the `mean_edge_strain` columns, and the published
 volume strain is compared with the absolute value of the current one.
 `tests/golden/legacy/make_golden.sh` regenerates the tables with Docker.
 
-The corrected area and volume strains are checked against values worked out
+The updated area and volume strains are checked against values worked out
 by hand for a uniform stretch, a rotation and a cube doubling in size.
 
 The same checks run on every push with GitHub Actions
 (`.github/workflows/ci.yml`), together with `ruff` for style.
+
+The browser app's own script (`web/main.py`) runs only in a browser, so the
+automated tests do not exercise it. They do cover the functions it calls, and
+check that the published files work without the packages that are not loaded
+in the browser.
 
 Plots are checked only for running without error. Matplotlib's 3D drawing has
 changed since 2015, so images are not pixel-identical to the originals.
@@ -59,7 +76,8 @@ Python 3.14 or later. Dependencies (numpy, scipy, pandas 3, matplotlib,
 openpyxl, click, Pillow, Textual) are declared in `pyproject.toml` and pinned in
 `uv.lock`.
 
-With [uv](https://docs.astral.sh/uv/), from a clone of this repository:
+With [uv](https://docs.astral.sh/uv/), from a clone of this repository
+(`git clone https://github.com/gauden/tdsm`):
 
 ```bash
 uv sync
@@ -86,8 +104,39 @@ ImageJ 3D Object Counter, and the image stacks were registered before export.
 
 ## Usage
 
-There are two ways to use TDSM: an interactive app in the terminal, and a
-command for scripts.
+There are three ways to use TDSM: in the browser with nothing to install, as
+an interactive app in the terminal, and as a command for scripts.
+
+### In the browser
+
+**[gauden.github.io/tdsm](https://gauden.github.io/tdsm/)**
+
+The browser app is a static web page that runs the same analysis code inside
+the browser tab, using [PyScript](https://pyscript.net). There is no server:
+the workbook you choose is read by the page itself and is not uploaded
+anywhere.
+
+Choose or drop a workbook (or try the bundled example) to see summary
+statistics, every result table and an interactive 3D plot of the mesh and
+arrows, and to download the results workbook.
+
+- The first visit downloads the Python runtime and packages, tens of
+  megabytes, which the browser then keeps.
+- An internet connection is needed to load the page.
+- Animated GIFs are not available here; use the terminal app or `tdsm run`.
+
+The page is published to GitHub Pages by `.github/workflows/pages.yml` each
+time a version tag is pushed. To run it on your own machine:
+
+```bash
+uv run python web/build.py
+```
+
+```bash
+python3 -m http.server --directory _site
+```
+
+Then open `http://localhost:8000`.
 
 ### Interactive app
 
@@ -249,4 +298,8 @@ use version 1.1.0 (Python 3) or the tag `published-pnas-2017` (Python 2.7).
 
 ## Licence
 
-Modified (3-Clause) BSD. See [LICENSE](LICENSE).
+MIT, from version 2.3.0. See [LICENSE](LICENSE).
+
+Versions up to 2.2.0, including the code published with the paper, were
+released under the Modified (3-Clause) BSD licence, and remain available
+under it at their tags.

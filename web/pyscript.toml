@@ -1,0 +1,17 @@
+# Python 3.14, which TDSM needs. Change this together with the PyScript
+# release in index.html.
+interpreter = "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/pyodide.mjs"
+packages = ["numpy", "scipy", "pandas", "openpyxl"]
+
+# The parts of the tdsm package that the page uses. build.py copies them
+# from src/tdsm/ and checks this list.
+[files]
+"{TO}" = "./tdsm/"
+"./tdsm/__init__.py" = "{TO}"
+"./tdsm/analysis.py" = "{TO}"
+"./tdsm/geometry.py" = "{TO}"
+"./tdsm/measures.py" = "{TO}"
+"./tdsm/mesh.py" = "{TO}"
+"./tdsm/summary.py" = "{TO}"
+"./tdsm/web.py" = "{TO}"
+"./tdsm/workbook.py" = "{TO}"

@@ -1,5 +1,27 @@
 # Changelog
 
+## 2.3.0
+
+A browser app. No computed value changes.
+
+- `web/` holds a static page that runs the analysis in the browser with
+  PyScript: choose a workbook, read summary statistics and every result
+  table, turn an interactive 3D plot of the mesh and arrows, and download
+  the results workbook. Nothing is uploaded; there is no server.
+- `web/build.py` assembles the site, and `.github/workflows/pages.yml`
+  publishes it to GitHub Pages when a version tag is pushed.
+- `tdsm.web` provides what the page shows as plain data (a Plotly figure,
+  HTML tables, the results workbook as bytes).
+- Plot settings and geometry moved to `tdsm.geometry`, which does not need
+  Matplotlib.
+- `write_results` also accepts an open binary file.
+- A file that is not an Excel workbook is reported as such, in place of a
+  message about file formats and engines.
+- **Licence changed to MIT.** Earlier versions remain under the Modified BSD
+  licence at their tags.
+- Added a Quick Start page (`docs/QUICKSTART.md`) and an icon
+  (`docs/icon.svg`), used in the README and the browser app.
+
 ## 2.2.0
 
 An interactive terminal app. No computed value changes.
